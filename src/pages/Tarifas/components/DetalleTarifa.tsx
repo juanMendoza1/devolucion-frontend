@@ -1,15 +1,24 @@
 import { useState, useRef, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { getTarifasPorLote, getAprovechadoresActivos, asignarAprovechador, retirarAprovechador } from '../../../api/tarifas';
+import { getAprovechadoresActivos, fuenteDevoluciones } from '../../../api/tarifas';
+import type { FuenteTarifas } from '../../../api/ajustes';
 import { confirmar } from '../../../utils/confirmar';
+
+const TIPOS_PRODUCTOR: Record<string, string> = { R: 'Residencial', P: 'Pequeño productor', G: 'Gran productor' };
+
+// Todos los decimales y el signo antes del símbolo (-$31,14)
+const pesos = (v: number | null | undefined) =>
+  v == null ? '' : `${v < 0 ? '-' : ''}$${Math.abs(v).toLocaleString('es-CO', { maximumFractionDigits: 20 })}`;
 
 interface DetalleTarifaProps {
   tarifa: { jobId: string; mes: number; anio: number };
   onVolver: () => void;
+  /** Devoluciones (por defecto) o ajustes: cada uno con sus propias tablas. */
+  fuente?: FuenteTarifas;
 }
 
-export default function DetalleTarifa({ tarifa, onVolver }: DetalleTarifaProps) {
+export default function DetalleTarifa({ tarifa, onVolver, fuente = fuenteDevoluciones }: DetalleTarifaProps) {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(0);
   const [size] = useState(24);
@@ -21,8 +30,8 @@ export default function DetalleTarifa({ tarifa, onVolver }: DetalleTarifaProps) 
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const { data: registrosData, isLoading: isLoadingRegistros } = useQuery({
-    queryKey: ['tarifas', tarifa.jobId, tarifa.mes, tarifa.anio, page, size],
-    queryFn: () => getTarifasPorLote(tarifa.jobId, tarifa.mes, tarifa.anio, page, size),
+    queryKey: ['tarifas', fuente.claveLotes, tarifa.jobId, tarifa.mes, tarifa.anio, page, size],
+    queryFn: () => fuente.getFilas(tarifa.jobId, tarifa.mes, tarifa.anio, page, size),
     placeholderData: (prev) => prev,
   });
 
@@ -46,18 +55,18 @@ export default function DetalleTarifa({ tarifa, onVolver }: DetalleTarifaProps) 
   };
 
   const refrescar = () => {
-    queryClient.invalidateQueries({ queryKey: ['tarifas', tarifa.jobId] });
-    queryClient.invalidateQueries({ queryKey: ['lotes'] });
+    queryClient.invalidateQueries({ queryKey: ['tarifas', fuente.claveLotes, tarifa.jobId] });
+    queryClient.invalidateQueries({ queryKey: [fuente.claveLotes] });
     queryClient.invalidateQueries({ queryKey: ['resumenAsignaciones'] });
     queryClient.invalidateQueries({ queryKey: ['eventosAsignacion'] });
   };
 
   // Mutación para asignar: AGREGA vínculos (no reemplaza los existentes) y guarda fecha/usuario
   const asignacionMutation = useMutation({ 
-    mutationFn: asignarAprovechador, 
+    mutationFn: fuente.asignar, 
     onSuccess: (data: any) => {
       const n = data?.registrosActualizados ?? 0;
-      toast.success(n > 0 ? `¡Éxito! ${n} vínculos nuevos registrados.` : 'Los registros ya estaban vinculados a esas asociaciones.');
+      toast.success(n > 0 ? `${n} vínculos registrados.` : 'Los registros ya estaban vinculados.');
       setSelectedAprovechadores([]);
       setIsDropdownOpen(false);
       refrescar();
@@ -69,7 +78,7 @@ export default function DetalleTarifa({ tarifa, onVolver }: DetalleTarifaProps) 
 
   // Mutación para retirar: desactiva el vínculo (queda en el historial con fecha y usuario de retiro)
   const retiroMutation = useMutation({
-    mutationFn: retirarAprovechador,
+    mutationFn: fuente.retirar,
     onSuccess: (data: any) => {
       toast.success(`${data?.registrosActualizados ?? 0} vínculos retirados.`);
       setSelectedAprovechadores([]);
@@ -83,7 +92,7 @@ export default function DetalleTarifa({ tarifa, onVolver }: DetalleTarifaProps) 
 
   // LÓGICA DE ASIGNACIÓN (Envía los arrays completos al backend)
   const handleAsignarVisualizados = () => {
-    if (selectedAprovechadores.length === 0) return toast.error('Selecciona al menos una ASOCIACIÓN.');
+    if (selectedAprovechadores.length === 0) return toast.error('Seleccione al menos una asociación.');
     if (!registrosData?.content || registrosData.content.length === 0) return toast.error('No hay registros en esta vista.');
 
     const idsVisualizados = registrosData.content.map((reg: any) => reg.id);
@@ -95,7 +104,7 @@ export default function DetalleTarifa({ tarifa, onVolver }: DetalleTarifaProps) 
   };
 
   const handleRetirarVisualizados = async () => {
-    if (selectedAprovechadores.length === 0) return toast.error('Selecciona al menos una ASOCIACIÓN.');
+    if (selectedAprovechadores.length === 0) return toast.error('Seleccione al menos una asociación.');
     if (!registrosData?.content || registrosData.content.length === 0) return toast.error('No hay registros en esta vista.');
     const ok = await confirmar({
       titulo: '¿Retirar las asociaciones seleccionadas?',
@@ -116,7 +125,7 @@ export default function DetalleTarifa({ tarifa, onVolver }: DetalleTarifaProps) 
 
   // Texto dinámico para el Select
   const getSelectText = () => {
-    if (selectedAprovechadores.length === 0) return "-- Seleccionar Asociaciones --";
+    if (selectedAprovechadores.length === 0) return "Seleccione asociaciones";
     if (selectedAprovechadores.length === 1) {
       const ap = aprovechadores?.find((a: any) => a.id === selectedAprovechadores[0]);
       return ap ? `${ap.nit} - ${ap.nombre}` : "1 seleccionada";
@@ -125,25 +134,24 @@ export default function DetalleTarifa({ tarifa, onVolver }: DetalleTarifaProps) 
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       
-      {/* CABECERA Y BOTÓN VOLVER */}
-      <div className="flex flex-wrap items-center gap-4">
-        <button onClick={onVolver} className="btn-secondary btn-sm">
-          Volver
-        </button>
-        <div>
-          <h2 className="text-lg font-bold">
-            Registros del periodo {String(tarifa.mes).padStart(2, '0')} / {tarifa.anio}
-          </h2>
-          <p className="text-xs text-slate-400 font-mono mt-0.5">Ref: {tarifa.jobId}</p>
-        </div>
-      </div>
-
       {/* BARRA DE ASIGNACIÓN */}
       <div className="card">
-        <div className="card-body py-5">
-          <p className="label">Asociaciones a vincular o retirar de los registros visibles</p>
+        <div className="card-header">
+          <div className="flex items-center gap-4">
+            <button onClick={onVolver} className="btn-secondary btn-sm">Volver</button>
+            <div>
+              <p className="card-title">Tarifa {String(tarifa.mes).padStart(2, '0')}/{tarifa.anio}</p>
+              <p className="text-[11px] text-slate-400 font-mono">{tarifa.jobId}</p>
+            </div>
+          </div>
+          {registrosData && (
+            <span className="text-xs text-slate-500 tabular-nums">{Number(registrosData.totalElements).toLocaleString('es-CO')} registros</span>
+          )}
+        </div>
+        <div className="card-body py-4">
+          <p className="label">Asociaciones para los registros de esta página</p>
           <div className="flex flex-col lg:flex-row lg:items-center gap-3 w-full">
             
             {/* SELECT MÚLTIPLE PERSONALIZADO */}
@@ -157,7 +165,7 @@ export default function DetalleTarifa({ tarifa, onVolver }: DetalleTarifaProps) 
               </div>
 
               {isDropdownOpen && (
-                <div className="absolute z-20 w-full mt-2 bg-white border border-borde rounded-xl shadow-elevada max-h-72 overflow-y-auto">
+                <div className="absolute z-20 w-full mt-1 bg-white border border-borde rounded-lg shadow-elevada max-h-72 overflow-y-auto">
                   {(!aprovechadores || aprovechadores.length === 0) && (
                     <div className="px-5 py-4 text-sm text-slate-500">
                       No hay aprovechadores activos. Créelos en el módulo Aprovechadores.
@@ -216,6 +224,7 @@ export default function DetalleTarifa({ tarifa, onVolver }: DetalleTarifaProps) 
               <tr>
                 <th>Periodo</th>
                 <th className="text-center">Estrato</th>
+                <th>Tipo productor</th>
                 <th>Concepto</th>
                 <th className="text-right">Aplicado</th>
                 <th className="text-right">Ajustado</th>
@@ -230,21 +239,25 @@ export default function DetalleTarifa({ tarifa, onVolver }: DetalleTarifaProps) 
             </thead>
             <tbody>
               {isLoadingRegistros ? (
-                <tr><td colSpan={12} className="py-12 text-center text-slate-400 text-sm"><span className="spinner mr-2" /> Cargando registros...</td></tr>
+                <tr><td colSpan={13} className="py-12 text-center text-slate-400 text-sm"><span className="spinner mr-2" /> Cargando registros...</td></tr>
               ) : !registrosData?.content || registrosData.content.length === 0 ? (
-                <tr><td colSpan={12} className="py-12 text-center text-slate-400 text-sm">Esta tarifa no tiene registros.</td></tr>
+                <tr><td colSpan={13} className="py-12 text-center text-slate-400 text-sm">Esta tarifa no tiene registros.</td></tr>
               ) : (
                 registrosData?.content?.map((reg: any) => (
                   <tr key={reg.id}>
                     <td className="font-semibold text-petroleo-900 tabular-nums whitespace-nowrap">{reg.mes}/{reg.anio}</td>
                     <td className="text-center tabular-nums">{reg.estrato}</td>
+                    <td className="whitespace-nowrap">
+                      <span className="font-mono font-semibold text-petroleo-900 mr-1.5">{reg.tipoProductor ?? '-'}</span>
+                      <span className="text-slate-500">{TIPOS_PRODUCTOR[reg.tipoProductor] ?? ''}</span>
+                    </td>
                     <td className="font-semibold text-slate-600">{reg.concepto}</td>
-                    <td className="text-right tabular-nums whitespace-nowrap text-slate-500">${reg.aplicado?.toLocaleString('es-CO')}</td>
-                    <td className="text-right tabular-nums whitespace-nowrap font-semibold">${reg.ajustado?.toLocaleString('es-CO')}</td>
-                    <td className="text-right tabular-nums whitespace-nowrap text-slate-500">${reg.devolucion?.toLocaleString('es-CO')}</td>
-                    <td className="text-right tabular-nums whitespace-nowrap font-mono text-slate-400">{reg.porsubcon}%</td>
-                    <td className="text-right tabular-nums whitespace-nowrap text-petroleo-600">${reg.subcon?.toLocaleString('es-CO')}</td>
-                    <td className="text-right tabular-nums whitespace-nowrap font-bold text-petroleo-900">${reg.devolucionAplicar?.toLocaleString('es-CO')}</td>
+                    <td className="text-right tabular-nums whitespace-nowrap text-slate-500">{pesos(reg.aplicado)}</td>
+                    <td className="text-right tabular-nums whitespace-nowrap font-semibold">{pesos(reg.ajustado)}</td>
+                    <td className="text-right tabular-nums whitespace-nowrap text-slate-500">{pesos(reg.devolucion)}</td>
+                    <td className="text-right tabular-nums whitespace-nowrap font-mono text-slate-400">{reg.porsubcon?.toLocaleString('es-CO', { maximumFractionDigits: 20 })}</td>
+                    <td className="text-right tabular-nums whitespace-nowrap text-petroleo-600">{pesos(reg.subcon)}</td>
+                    <td className="text-right tabular-nums whitespace-nowrap font-bold text-petroleo-900">{pesos(reg.devolucionAplicar)}</td>
                     <td className="text-slate-500">{reg.liquidacion}</td>
                     <td className="text-center text-slate-500">{reg.esp}</td>
                     

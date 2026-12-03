@@ -10,6 +10,9 @@ import ModuloConsolidados from '../pages/Consolidados/ModuloConsolidados';
 import ModuloTasas from '../pages/Tasas/ModuloTasas';
 import ModuloAprovechadores from '../pages/Aprovechadores/ModuloAprovechadores';
 import ModuloReportes from '../pages/Reportes/ModuloReportes';
+import ModuloNovedades from '../pages/Novedades/ModuloNovedades';
+import ModuloControl from '../pages/Control/ModuloControl';
+import ModuloAjustes from '../pages/Ajustes/ModuloAjustes';
 
 const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
   const token = localStorage.getItem('jwt_token');
@@ -55,6 +58,18 @@ export const router = createBrowserRouter([
       {
         path :'consolidados',
         element: <ModuloConsolidados /> 
+      },
+      {
+        path: 'ajustes',
+        element: <ModuloAjustes />,
+      },
+      {
+        path: 'novedades',
+        element: <ModuloNovedades />,
+      },
+      {
+        path: 'control',
+        element: <ModuloControl />,
       },
       {
         path: 'tasas-interes', 

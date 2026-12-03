@@ -6,6 +6,7 @@ interface TablaResultadosProps {
   setFormData: React.Dispatch<React.SetStateAction<ReliquidacionRequest>>;
   resultados: ReliquidacionResponse[];
   resumenes: any[];
+  novedades: any[];
   isProcessing: boolean;
   progreso: { porcentaje: number; mensaje: string };
   paso: { actual: number; total: number; completadas: number };
@@ -26,7 +27,7 @@ const formatDecimals = (value: number | undefined | null | string) => {
 };
 
 export default function TablaResultados({
-  formData, setFormData, resultados, resumenes, isProcessing, progreso, paso, onCalcular, onForzarLimpieza
+  formData, setFormData, resultados, resumenes, novedades, isProcessing, progreso, paso, onCalcular, onForzarLimpieza
 }: TablaResultadosProps) {
   
   const [codigosTexto, setCodigosTexto] = useState(formData.codigosPrueba.join('\n'));
@@ -90,23 +91,24 @@ export default function TablaResultados({
       )}
 
       {/* CENTRO DE MANDO */}
-      <div className="card-header items-stretch md:items-center flex-col md:flex-row gap-6 py-5">
+      <div className="card-header items-stretch md:items-center flex-col md:flex-row gap-6 py-4">
         <div className="flex-1 w-full min-w-0">
           <div className="flex flex-wrap items-center gap-4 mb-4">
-            <h2 className="text-base font-semibold">
-              <span className="text-verde-600 mr-1.5">3.</span> Entorno de ejecución
-            </h2>
-            <div className="inline-flex gap-1 rounded-xl border border-borde bg-white p-1">
-              <button 
-                onClick={() => setFormData({...formData, esDemo: true})} 
-                className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed ${formData.esDemo ? 'bg-petroleo-700 text-white shadow-sm' : 'text-petroleo-700 hover:bg-petroleo-50'}`}
+            <div>
+              <p className="page-kicker">Paso 3</p>
+              <p className="card-title">Ejecución</p>
+            </div>
+            <div className="segmented">
+              <button
+                onClick={() => setFormData({...formData, esDemo: true})}
+                className={`segmented-item ${formData.esDemo ? 'segmented-item-active' : ''}`}
                 disabled={isProcessing}
               >
                 Simulador
               </button>
-              <button 
-                onClick={() => setFormData({...formData, esDemo: false})} 
-                className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed ${!formData.esDemo ? 'bg-petroleo-700 text-white shadow-sm' : 'text-petroleo-700 hover:bg-petroleo-50'}`}
+              <button
+                onClick={() => setFormData({...formData, esDemo: false})}
+                className={`segmented-item ${!formData.esDemo ? 'segmented-item-active' : ''}`}
                 disabled={isProcessing}
               >
                 Producción
@@ -150,12 +152,12 @@ export default function TablaResultados({
 
         <div className="w-full md:w-auto flex flex-col items-stretch md:items-end gap-2 border-t md:border-t-0 md:border-l border-borde pt-4 md:pt-0 md:pl-6">
           <span className={`self-start md:self-end ${formData.esDemo ? 'badge-info' : 'badge-warn'}`}>
-            {formData.esDemo ? 'Sin impacto en base de datos' : 'Impacta la base de datos'}
+            {formData.esDemo ? 'No guarda resultados' : 'Guarda resultados'}
           </span>
           <button 
             onClick={onCalcular}
             disabled={isProcessing}
-            className="btn-success md:w-56 py-3"
+            className="btn-success md:w-48"
           >
             Procesar
           </button>
@@ -169,6 +171,9 @@ export default function TablaResultados({
 
       {/* PRODUCCIÓN: solo tarjetas de resumen por tarifa (el detalle se consulta en Consolidados y en el Visor) */}
       {!formData.esDemo && <ResumenesProduccion resumenes={resumenes} isProcessing={isProcessing} />}
+
+      {/* NOVEDADES DEL SIMULADOR: códigos sin tarifa */}
+      {formData.esDemo && novedades.length > 0 && <TablaNovedades novedades={novedades} />}
 
       {/* BARRA DE BÚSQUEDA DE LA TABLA (simulador) */}
       {formData.esDemo && resultados.length > 0 && (
@@ -188,10 +193,7 @@ export default function TablaResultados({
       <div className="overflow-x-auto flex-1 relative">
         {resultados.length === 0 && !isProcessing ? (
           <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center px-6">
-            <p className="text-sm font-semibold text-petroleo-900">Sin resultados todavía</p>
-            <p className="text-sm text-slate-400 mt-1 max-w-md">
-              Configure la devolución y las tarifas, y presione Procesar para ver aquí el detalle del cálculo.
-            </p>
+            <p className="text-sm text-slate-400">Sin resultados. Configure las tarifas y presione Procesar.</p>
           </div>
         ) : resultadosFiltrados.length > 0 ? (
           <table className="table-base whitespace-nowrap">
@@ -221,7 +223,7 @@ export default function TablaResultados({
                     <td className="font-mono font-semibold text-petroleo-900">{item.codigoDataease || '-'}</td>
                     <td className="font-medium">
                       {item.factura || item.facturaOriginalId}
-                      {item.desocupadoMesBase && <span className="badge-off ml-2">Vacío</span>}
+                      {item.desocupadoMesBase && <span className="badge-off ml-2">DXD</span>}
                     </td>
                     <td className="text-xs font-semibold">{item.concepto}</td>
                     
@@ -269,9 +271,8 @@ function ResumenesProduccion({ resumenes, isProcessing }: { resumenes: any[]; is
   if (resumenes.length === 0) {
     return (
       <div className="min-h-[240px] flex flex-col items-center justify-center text-center px-6">
-        <p className="text-sm font-semibold text-petroleo-900">{isProcessing ? 'Procesando...' : 'Sin tarifas procesadas'}</p>
-        <p className="text-sm text-slate-400 mt-1 max-w-md">
-          Al procesar, aquí aparecerá el resumen de cada tarifa liquidada. El detalle por usuario se consulta en Consolidados y en el Visor de facturas.
+        <p className="text-sm text-slate-400">
+          {isProcessing ? 'Procesando...' : 'Aquí aparece el resumen de cada tarifa liquidada. El detalle está en Consolidados y en el Visor.'}
         </p>
       </div>
     );
@@ -290,7 +291,7 @@ function ResumenesProduccion({ resumenes, isProcessing }: { resumenes: any[]; is
   return (
     <div className="p-6 space-y-5">
       {resumenes.length > 1 && (
-        <div className="rounded-xl bg-petroleo-900 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="rounded-lg bg-petroleo-900 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-verde-300">Total de esta ejecución</p>
             <p className="text-xs text-petroleo-200 mt-0.5">{resumenes.length} tarifas liquidadas</p>
@@ -305,8 +306,8 @@ function ResumenesProduccion({ resumenes, isProcessing }: { resumenes: any[]; is
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {resumenes.map((r, i) => (
-          <div key={`${r.nombreTarifa}-${i}`} className="rounded-xl border border-borde bg-white shadow-suave overflow-hidden">
-            <div className="px-5 py-4 bg-petroleo-50 border-b border-borde flex items-start justify-between gap-3">
+          <div key={`${r.nombreTarifa}-${i}`} className="rounded-lg border border-borde bg-white shadow-suave overflow-hidden">
+            <div className="px-5 py-3 bg-petroleo-50 border-b border-borde flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="page-kicker">Tarifa liquidada</p>
                 <p className="mt-1 text-sm font-bold text-petroleo-900 truncate" title={r.nombreTarifa}>{r.nombreTarifa}</p>
@@ -317,6 +318,17 @@ function ResumenesProduccion({ resumenes, isProcessing }: { resumenes: any[]; is
               <div className="flex justify-between"><span className="kpi-label">Usuarios</span><span className="font-semibold tabular-nums">{Number(r.usuarios || 0).toLocaleString('es-CO')}</span></div>
               <div className="flex justify-between"><span className="kpi-label">Capital</span><span className="tabular-nums">{fmtValor(r.capital)}</span></div>
               <div className="flex justify-between"><span className="kpi-label">Intereses</span><span className="tabular-nums">{fmtValor(r.intereses)}</span></div>
+              <div className="flex justify-between"><span className="kpi-label">Retirados</span><span className="tabular-nums">{Number(r.retirados ?? 0).toLocaleString('es-CO')}</span></div>
+              <div className="flex justify-between"><span className="kpi-label">Desocupados (DXD)</span><span className="tabular-nums">{Number(r.desocupados ?? 0).toLocaleString('es-CO')}</span></div>
+              <div className="flex justify-between">
+                <span className="kpi-label">Sin tarifa</span>
+                <span className={`tabular-nums font-semibold ${Number(r.novedades) > 0 ? 'text-amber-700' : 'text-slate-500'}`}>
+                  {Number(r.novedades ?? 0).toLocaleString('es-CO')}
+                </span>
+              </div>
+              {Number(r.novedades) > 0 && (
+                <p className="text-xs text-slate-500">Detalle en Novedades de liquidación.</p>
+              )}
             </div>
             <div className="px-5 py-3 bg-verde-50 border-t border-verde-200 flex justify-between items-center">
               <span className="text-xs font-semibold text-verde-800 uppercase tracking-wide">Total</span>
@@ -324,6 +336,53 @@ function ResumenesProduccion({ resumenes, isProcessing }: { resumenes: any[]; is
             </div>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+const TIPO_NOVEDAD: Record<string, [string, string]> = {
+  SIN_TARIFA: ['Sin tarifa', 'badge-error'],
+  RETIRADO: ['Retirado', 'badge-warn'],
+  DXD: ['DXD', 'badge-off'],
+};
+
+/** Simulador: novedades de los códigos de prueba. Sin tarifa no se reliquida; retirado y DXD siguen en la liquidación. */
+function TablaNovedades({ novedades }: { novedades: any[] }) {
+  return (
+    <div className="px-6 py-4 border-b border-borde bg-amber-50/60">
+      <p className="text-sm font-semibold text-amber-800">
+        {novedades.length} novedad(es)
+      </p>
+      <div className="overflow-x-auto mt-3">
+        <table className="table-base text-xs whitespace-nowrap">
+          <thead>
+            <tr>
+              <th>Tipo</th>
+              <th>Tarifa</th>
+              <th>Código Dataease</th>
+              <th>Factura</th>
+              <th className="text-center">Estrato</th>
+              <th className="text-center">Tipo productor</th>
+              <th className="text-right">Porcentaje</th>
+              <th>Motivo</th>
+            </tr>
+          </thead>
+          <tbody>
+            {novedades.map((n, i) => (
+              <tr key={`${n.codigoDataease}-${i}`}>
+                <td><span className={TIPO_NOVEDAD[n.tipo]?.[1] ?? 'badge-off'}>{TIPO_NOVEDAD[n.tipo]?.[0] ?? n.tipo}</span></td>
+                <td className="font-semibold text-petroleo-900">{n.tarifa}</td>
+                <td className="font-mono">{n.codigoDataease}</td>
+                <td>{n.factura}</td>
+                <td className="text-center">{n.estrato}</td>
+                <td className="text-center font-mono">{n.tipoProductor ?? '-'}</td>
+                <td className="text-right tabular-nums">{n.porcentaje ?? ''}</td>
+                <td className="text-slate-700">{n.motivo}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );

@@ -54,11 +54,12 @@ export default function PanelConfiguracion({
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       
       {/* COLUMNA 1: Agrupación de Tarifas */}
-      <div className="card flex flex-col h-[500px]">
+      <div className="card flex flex-col h-[460px]">
         <div className="card-header">
-          <h2 className="text-base font-semibold">
-            <span className="text-verde-600 mr-1.5">1.</span> Maestro de devolución
-          </h2>
+          <div>
+            <p className="page-kicker">Paso 1</p>
+            <p className="card-title">Devolución y tarifas</p>
+          </div>
         </div>
         
         <div className="card-body flex flex-col flex-1 overflow-hidden">
@@ -73,7 +74,7 @@ export default function PanelConfiguracion({
                     onChange={(e) => setFormData({...formData, nombreDevolucion: e.target.value})}
                     disabled={isProcessing}
                   >
-                    <option value="">-- Seleccionar devolución existente --</option>
+                    <option value="">Seleccione la devolución</option>
                     {consolidados.map(c => (
                       <option key={c.id} value={c.nombreDevolucion}>{c.nombreDevolucion}</option>
                     ))}
@@ -116,16 +117,16 @@ export default function PanelConfiguracion({
               </span>
             </div>
             
-            <div className="bg-fondo border border-borde rounded-xl p-2.5 flex-1 overflow-y-auto space-y-1.5">
+            <div className="bg-fondo border border-borde rounded-lg p-2 flex-1 overflow-y-auto space-y-1">
               {(!config?.lotes || config.lotes.length === 0) && (
                 <div className="h-full flex items-center justify-center text-center text-sm text-slate-400 px-6">
-                  No hay tarifas pendientes por liquidar. Las tarifas ya liquidadas no se muestran.
+                  Sin tarifas pendientes. Las liquidadas se recalculan en Reliquidar devolución.
                 </div>
               )}
               {config?.lotes?.map(lote => {
                 const isSelected = formData.tarifasConfig.some(t => t.jobId === lote.jobId);
                 return (
-                  <label key={lote.jobId} className={`flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors border text-sm ${isSelected ? 'bg-white border-petroleo-300 shadow-suave' : 'hover:bg-white border-transparent'} ${isProcessing ? 'opacity-50 pointer-events-none' : ''}`}>
+                  <label key={lote.jobId} className={`flex items-start gap-3 px-3 py-2.5 rounded-md cursor-pointer transition-colors border text-sm ${isSelected ? 'bg-white border-petroleo-300 shadow-suave' : 'hover:bg-white border-transparent'} ${isProcessing ? 'opacity-50 pointer-events-none' : ''}`}>
                     <input type="checkbox" checked={isSelected} onChange={() => handleToggleTarifa(lote.jobId, lote.descripcion)} className="mt-0.5 w-4 h-4 accent-petroleo-700" />
                     <div className="flex flex-col">
                       <span className="text-petroleo-900 font-semibold leading-none">{lote.descripcion}</span>
@@ -140,18 +141,18 @@ export default function PanelConfiguracion({
       </div>
 
       {/* COLUMNA 2: Configuración Individual */}
-      <div className="card flex flex-col h-[500px]">
+      <div className="card flex flex-col h-[460px]">
         <div className="card-header">
-          <h2 className="text-base font-semibold">
-            <span className="text-verde-600 mr-1.5">2.</span> Configuración de tarifas
-          </h2>
+          <div>
+            <p className="page-kicker">Paso 2</p>
+            <p className="card-title">Concepto, interés y periodos</p>
+          </div>
         </div>
         
-        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+        <div className="flex-1 overflow-y-auto p-5 space-y-3">
           {formData.tarifasConfig.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center">
-              <p className="text-sm font-semibold text-petroleo-900">Sin tarifas seleccionadas</p>
-              <p className="text-sm text-slate-400 mt-1">Seleccione tarifas en el panel izquierdo.</p>
+              <p className="text-sm text-slate-400">Seleccione tarifas en el paso 1.</p>
             </div>
           ) : (
             formData.tarifasConfig.map((tarifa) => (
@@ -187,7 +188,7 @@ function ConfiguracionTarifaItem({ tarifa, config, isProcessing, onUpdate, onRem
   };
 
   return (
-    <div className="bg-fondo border border-borde rounded-xl p-4">
+    <div className="bg-fondo border border-borde rounded-lg p-4">
       <div className="flex justify-between items-start gap-3 mb-4 border-b border-borde pb-3">
         <h3 className="font-semibold text-petroleo-900 text-sm">{tarifa.nombreVisible}</h3>
         <button onClick={onRemove} disabled={isProcessing} className="btn-link text-xs text-red-600 hover:text-red-700">Eliminar</button>

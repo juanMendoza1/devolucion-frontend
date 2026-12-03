@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getResumenAsignaciones, getDetalleAsignacion, getAuditoria } from '../../../api/tarifas';
+import { fmtValor } from '../../../utils/formato';
 
 const formatearFecha = (valor: string | number[] | null | undefined) => {
   if (!valor) return '-';
@@ -50,18 +51,14 @@ export default function TablaAuditoria() {
       <div className="card overflow-hidden">
         <div className="card-header flex-col md:flex-row md:items-center items-start">
           <div>
-            <h2 className="text-base font-semibold">
-              {vista === 'vigentes' ? 'Tarifas asignadas' : 'Bitácora de asignaciones'}
-            </h2>
-            <p className="text-sm text-slate-500 mt-0.5">
-              {vista === 'vigentes'
-                ? 'Vínculos vigentes entre tarifas y asociaciones, con la fecha en que se asignaron.'
-                : 'Cada asignación y retiro realizado: quién, cuándo, qué tarifa y cuántos registros.'}
+            <h2 className="card-title">{vista === 'vigentes' ? 'Asignaciones vigentes' : 'Bitácora'}</h2>
+            <p className="card-hint">
+              {vista === 'vigentes' ? 'Vínculos activos entre tarifas y asociaciones.' : 'Asignaciones y retiros: quién, cuándo y cuántos registros.'}
             </p>
           </div>
-          <div className="inline-flex gap-1 rounded-xl border border-borde bg-white p-1 shrink-0">
-            <button onClick={() => setVista('vigentes')} className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${vista === 'vigentes' ? 'bg-petroleo-700 text-white shadow-sm' : 'text-petroleo-700 hover:bg-petroleo-50'}`}>Vigentes</button>
-            <button onClick={() => setVista('eventos')} className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${vista === 'eventos' ? 'bg-petroleo-700 text-white shadow-sm' : 'text-petroleo-700 hover:bg-petroleo-50'}`}>Bitácora</button>
+          <div className="segmented shrink-0">
+            <button onClick={() => setVista('vigentes')} className={`segmented-item ${vista === 'vigentes' ? 'segmented-item-active' : ''}`}>Vigentes</button>
+            <button onClick={() => setVista('eventos')} className={`segmented-item ${vista === 'eventos' ? 'segmented-item-active' : ''}`}>Bitácora</button>
           </div>
         </div>
 
@@ -75,14 +72,14 @@ export default function TablaAuditoria() {
                   <th>Asociación vinculada</th>
                   <th className="text-right">Registros</th>
                   <th>Asignado el</th>
-                  <th className="text-right">Acciones</th>
+                  <th className="text-right"></th>
                 </tr>
               </thead>
               <tbody>
                 {isLoadingResumen ? (
-                  <tr><td colSpan={6} className="py-12 text-center text-slate-400"><span className="spinner mr-2" /> Cargando registros...</td></tr>
+                  <tr><td colSpan={6} className="empty-state"><span className="spinner mr-2" /> Cargando registros...</td></tr>
                 ) : !resumenData || resumenData.length === 0 ? (
-                  <tr><td colSpan={6} className="py-12 text-center text-slate-400">No hay tarifas asignadas a ninguna asociación.</td></tr>
+                  <tr><td colSpan={6} className="empty-state">No hay tarifas asignadas a ninguna asociación.</td></tr>
                 ) : (
                   resumenData.map((registro: any, idx: number) => (
                     <tr key={idx}>
@@ -101,12 +98,7 @@ export default function TablaAuditoria() {
                         )}
                       </td>
                       <td className="whitespace-nowrap text-right">
-                        <button 
-                          onClick={() => abrirDetalle(registro)}
-                          className="btn-link"
-                        >
-                          Ver detalle
-                        </button>
+                        <button onClick={() => abrirDetalle(registro)} className="btn-link text-xs">Detalle</button>
                       </td>
                     </tr>
                   ))
@@ -130,9 +122,9 @@ export default function TablaAuditoria() {
               </thead>
               <tbody>
                 {isLoadingEventos ? (
-                  <tr><td colSpan={7} className="py-12 text-center text-slate-400"><span className="spinner mr-2" /> Cargando bitácora...</td></tr>
+                  <tr><td colSpan={7} className="empty-state"><span className="spinner mr-2" /> Cargando bitácora...</td></tr>
                 ) : !eventosData || eventosData.length === 0 ? (
-                  <tr><td colSpan={7} className="py-12 text-center text-slate-400">Sin eventos registrados.</td></tr>
+                  <tr><td colSpan={7} className="empty-state">Sin eventos registrados.</td></tr>
                 ) : (
                   eventosData.map((ev: any) => (
                     <tr key={ev.id}>
@@ -156,14 +148,14 @@ export default function TablaAuditoria() {
 
       {/* MODAL CON LA ESTRUCTURA DE devol_tarifas */}
       {modalOpen && registroSeleccionado && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-petroleo-950/60 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-elevada w-full max-w-7xl overflow-hidden flex flex-col h-[85vh]">
+        <div className="modal-backdrop">
+          <div className="modal max-w-7xl h-[85vh]">
             
             {/* HEADER MODAL */}
             <div className="card-header bg-petroleo-50 shrink-0">
               <div>
-                <h3 className="text-lg font-bold">Detalle de registros asignados</h3>
-                <p className="text-xs font-semibold text-petroleo-600 mt-1 uppercase">Asociación: {registroSeleccionado.aprovechadorNombre}</p>
+                <p className="card-title">Registros asignados</p>
+                <p className="card-hint">{registroSeleccionado.aprovechadorNombre}</p>
               </div>
               <button 
                 onClick={() => setModalOpen(false)} 
@@ -201,12 +193,12 @@ export default function TablaAuditoria() {
                         <td className="font-semibold text-petroleo-900 tabular-nums whitespace-nowrap">{reg.mes}/{reg.anio}</td>
                         <td className="text-center tabular-nums">{reg.estrato}</td>
                         <td className="font-semibold text-slate-600">{reg.concepto}</td>
-                        <td className="text-right tabular-nums whitespace-nowrap text-slate-500">${reg.aplicado?.toLocaleString('es-CO')}</td>
-                        <td className="text-right tabular-nums whitespace-nowrap font-semibold">${reg.ajustado?.toLocaleString('es-CO')}</td>
-                        <td className="text-right tabular-nums whitespace-nowrap text-slate-500">${reg.devolucion?.toLocaleString('es-CO')}</td>
+                        <td className="text-right tabular-nums whitespace-nowrap text-slate-500">{fmtValor(reg.aplicado)}</td>
+                        <td className="text-right tabular-nums whitespace-nowrap font-semibold">{fmtValor(reg.ajustado)}</td>
+                        <td className="text-right tabular-nums whitespace-nowrap text-slate-500">{fmtValor(reg.devolucion)}</td>
                         <td className="text-right tabular-nums whitespace-nowrap font-mono text-slate-400">{reg.porsubcon}%</td>
-                        <td className="text-right tabular-nums whitespace-nowrap text-petroleo-600">${reg.subcon?.toLocaleString('es-CO')}</td>
-                        <td className="text-right tabular-nums whitespace-nowrap font-bold text-petroleo-900">${reg.devolucionAplicar?.toLocaleString('es-CO')}</td>
+                        <td className="text-right tabular-nums whitespace-nowrap text-petroleo-600">{fmtValor(reg.subcon)}</td>
+                        <td className="text-right tabular-nums whitespace-nowrap font-bold text-petroleo-900">{fmtValor(reg.devolucionAplicar)}</td>
                         <td className="text-slate-500">{reg.liquidacion}</td>
                         <td className="text-center text-slate-500">{reg.esp}</td>
                         <td className="text-slate-500 whitespace-nowrap tabular-nums">

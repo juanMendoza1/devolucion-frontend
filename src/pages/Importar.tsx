@@ -1,26 +1,27 @@
 import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { uploadImportacionCSV } from '../api/facturas';
 import { useWebSocketProgress } from '../hooks/useWebSocketProgress';
-import { resetFactoryTarifas } from '../api/tarifas';
+import { fuenteDevoluciones, resetFactoryTarifas } from '../api/tarifas';
+import { fuenteAjustes } from '../api/ajustes';
 
 const IMPORT_CONFIGS = {
   FACTURAS_ORIGINALES: {
-    label: 'Facturas Originales',
-    description: 'Carga de facturas maestras extraídas del sistema externo.',
+    label: 'Facturas originales',
+    description: 'Facturación de Ladmin: un registro por usuario y periodo.',
     columns: [
       'codigo_dataease', 'esp', 'usuario', 'factura', 'uso', 
-      'estrato', 'desocupa', 'descto_pap', 'medicion_aforo', 
+      'estrato', 'tipo_productor', 'desocupa', 'descto_pap', 'medicion_aforo', 
       'estado', 'porcentaje', 'pagada', 'fecha_pago', 'vlr_factu', 
       'vlr_pagado', 'mes', 'ano', 'toneladas'
     ]
   },
   BASE_TARIFAS: {
-    label: 'Base Tarifas (Ajustes)',
-    description: 'Actualización de parámetros, liquidaciones y ajustes tarifarios.',
+    label: 'Tarifas',
+    description: 'Lote de tarifas de un periodo (tar o dinc) con su novedad y versión.',
     columns: [
-      'mes', 'anio', 'estrato', 'concepto', 'aplicado', 
+      'mes', 'anio', 'estrato', 'tipo_productor', 'concepto', 'aplicado', 
       'ajustado', 'devolucion', 'porsubcon', 'subcon', 
       'devolucion_aplicar', 'liquidacion', 'esp'
     ]
@@ -29,11 +30,31 @@ const IMPORT_CONFIGS = {
 
 type ImportTypeKey = keyof typeof IMPORT_CONFIGS;
 
+/** Las tarifas de devolución y las de ajuste usan el mismo archivo pero se guardan en tablas distintas. */
+type TipoTarifa = 'DEVOLUCION' | 'AJUSTE';
+
 export default function Importar() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [importType, setImportType] = useState<ImportTypeKey>('FACTURAS_ORIGINALES');
   const [novedad, setNovedad] = useState('');
   const [version, setVersion] = useState('');
+  // Solo para archivos 'dinc' (TA): job_id de la tarifa 'tar' del mismo periodo que complementa
+  const [complementaA, setComplementaA] = useState('');
+  const [tipoTarifa, setTipoTarifa] = useState<TipoTarifa>('DEVOLUCION');
+  const queryClient = useQueryClient();
+  const fuente = tipoTarifa === 'AJUSTE' ? fuenteAjustes : fuenteDevoluciones;
+  const tipoArchivo = importType === 'BASE_TARIFAS' && tipoTarifa === 'AJUSTE' ? 'AJUSTE_TARIFAS' : importType;
+
+  const { data: lotes } = useQuery({
+    queryKey: [fuente.claveLotes],
+    queryFn: fuente.getLotes,
+    enabled: importType === 'BASE_TARIFAS',
+  });
+  // 'tar' de TA sin 'dinc' y sin liquidar (la lista de lotes ya excluye las liquidadas)
+  const tarifasComplementables = (lotes ?? []).filter(
+    // En ajustes tampoco se complementa una tarifa que ya tuvo una aplicación (aunque esté anulada)
+    (l: any) => l.concepto === 'TA' && l.liquidacion === 'tar' && !l.jobIdDinc && !l.tuvoAplicacion
+  );
   
   const [activeTopic, setActiveTopic] = useState<string | null>(null);
 
@@ -44,6 +65,9 @@ export default function Importar() {
     setActiveTopic(null);
     setNovedad('');
     setVersion('');
+    setComplementaA('');
+    queryClient.invalidateQueries({ queryKey: ['lotes'] });
+    queryClient.invalidateQueries({ queryKey: ['ajuste-lotes'] });
   };
 
   const { progreso, setProgreso } = useWebSocketProgress({
@@ -51,13 +75,13 @@ export default function Importar() {
     onMessage: (data) => {
       // REFUERZO: Si llega el 100%, forzamos el éxito
       if (data.porcentaje === 100) {
-        toast.success('¡Archivo procesado e importado con éxito!');
+        toast.success('Archivo importado.');
         setTimeout(finalizarImportacion, 2000);
       }
     },
     onComplete: () => {
       // Se mantiene por si el hook lo lanza nativamente
-      toast.success('¡Archivo procesado e importado con éxito!');
+      toast.success('Archivo importado.');
       setTimeout(finalizarImportacion, 2000);
     },
     onError: (msg) => {
@@ -69,14 +93,14 @@ export default function Importar() {
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
       setProgreso({ porcentaje: 0, mensaje: 'Conectando con el servidor...' });
-      const data = await uploadImportacionCSV(file, importType, novedad, version);
+      const data = await uploadImportacionCSV(file, tipoArchivo, novedad, version, complementaA || undefined);
       return data.jobId; 
     },
     onSuccess: (jobId) => {
       setActiveTopic(`/topic/import-progress/${jobId}`);
     },
-    onError: () => {
-      toast.error('Ocurrió un error al contactar al servidor');
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.error || 'Ocurrió un error al contactar al servidor', { duration: 6000 });
       finalizarImportacion();
     }
   });
@@ -88,7 +112,7 @@ export default function Importar() {
         setSelectedFile(file);
         setProgreso({ porcentaje: 0, mensaje: '' });
       } else {
-        toast.error('Por favor, selecciona un archivo CSV válido');
+        toast.error('Seleccione un archivo CSV.');
       }
     }
   };
@@ -97,7 +121,7 @@ export default function Importar() {
     if (!selectedFile) return;
     
     if (importType === 'BASE_TARIFAS' && (!novedad.trim() || !version.trim())) {
-      toast.error('Por favor ingresa el Nombre de la Novedad y la Versión');
+      toast.error('Indique la novedad y la versión.');
       return;
     }
 
@@ -108,59 +132,82 @@ export default function Importar() {
   const isBusy = uploadMutation.isPending || activeTopic !== null;
 
   return (
-    <div className="max-w-5xl pb-12">
+    <div className="max-w-5xl pb-12 space-y-5">
       <div className="page-header">
         <div>
-          <p className="page-kicker">Datos</p>
           <h1 className="page-title">Importaciones</h1>
-          <p className="page-subtitle">
-            Cargue archivos CSV para alimentar las bases de datos del sistema.
-          </p>
+          <p className="page-subtitle">Carga de archivos CSV de facturación y tarifas.</p>
         </div>
       </div>
 
       {/* TARJETA PRINCIPAL DE IMPORTACIÓN */}
       <div className="card">
         <div className="card-header">
-          <h2 className="text-base font-semibold">Nueva importación</h2>
+          <div>
+            <h2 className="card-title">Nueva importación</h2>
+            <p className="card-hint">{currentConfig.description}</p>
+          </div>
           {isBusy && <span className="badge-info gap-1.5"><span className="spinner h-3 w-3" /> En proceso</span>}
         </div>
 
-        <div className="card-body space-y-8">
+        <div className="card-body space-y-6">
           <div>
-            <label className="label" htmlFor="tipo-importacion">
-              Tipo de información
-            </label>
-            <select
-              id="tipo-importacion"
-              value={importType}
-              onChange={(e) => {
-                setImportType(e.target.value as ImportTypeKey);
-                setSelectedFile(null);
-                setNovedad('');
-                setVersion('');
-              }}
-              disabled={isBusy}
-              className="input max-w-md cursor-pointer disabled:opacity-50"
-            >
-              {Object.entries(IMPORT_CONFIGS).map(([key, config]) => (
-                <option key={key} value={key}>
-                  {config.label}
-                </option>
+            <p className="label">Tipo de archivo</p>
+            <div className="segmented">
+              {(Object.keys(IMPORT_CONFIGS) as ImportTypeKey[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  disabled={isBusy}
+                  className={`segmented-item ${importType === key ? 'segmented-item-active' : ''}`}
+                  onClick={() => {
+                    setImportType(key);
+                    setSelectedFile(null);
+                    setNovedad('');
+                    setVersion('');
+                    setComplementaA('');
+                  }}
+                >
+                  {IMPORT_CONFIGS[key].label}
+                </button>
               ))}
-            </select>
-            <p className="text-sm text-slate-500 mt-2">
-              {currentConfig.description}
-            </p>
+            </div>
 
             {importType === 'BASE_TARIFAS' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
+              <div className="mt-5">
+                <p className="label">Tipo de tarifa</p>
+                <div className="segmented">
+                  {(['DEVOLUCION', 'AJUSTE'] as TipoTarifa[]).map((tipo) => (
+                    <button
+                      key={tipo}
+                      type="button"
+                      disabled={isBusy}
+                      className={`segmented-item ${tipoTarifa === tipo ? 'segmented-item-active' : ''}`}
+                      onClick={() => {
+                        setTipoTarifa(tipo);
+                        setComplementaA('');
+                      }}
+                    >
+                      {tipo === 'DEVOLUCION' ? 'Devolución' : 'Ajuste'}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-slate-500 mt-1.5">
+                  {tipoTarifa === 'DEVOLUCION'
+                    ? 'Valores a favor del usuario: se reliquidan por periodos y pueden llevar intereses.'
+                    : 'Valores positivos a cargo del usuario: se aplican una sola vez a los facturados en el mes del archivo, sin intereses. devolucion_aplicar no puede ser negativa.'}
+                </p>
+              </div>
+            )}
+
+            {importType === 'BASE_TARIFAS' && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5">
                 <div>
                   <label className="label" htmlFor="novedad">Nombre de la novedad <span className="text-red-600">*</span></label>
                   <input
                     id="novedad"
                     type="text"
-                    placeholder="Ej: Ajuste IPC 2026"
+                    placeholder="ESPERANZA FEB-25"
                     value={novedad}
                     onChange={(e) => setNovedad(e.target.value)}
                     disabled={isBusy}
@@ -172,36 +219,50 @@ export default function Importar() {
                   <input
                     id="version"
                     type="text"
-                    placeholder="Ej: V.1.0"
+                    placeholder="V.1"
                     value={version}
                     onChange={(e) => setVersion(e.target.value)}
                     disabled={isBusy}
                     className="input disabled:opacity-50"
                   />
                 </div>
+                <div className="md:col-span-2">
+                  <label className="label" htmlFor="complementa">Complementa a (solo 'dinc' de TA)</label>
+                  <select
+                    id="complementa"
+                    value={complementaA}
+                    onChange={(e) => setComplementaA(e.target.value)}
+                    disabled={isBusy}
+                    className="input max-w-xl cursor-pointer disabled:opacity-50"
+                  >
+                    <option value="">No aplica: el archivo es 'tar'</option>
+                    {tarifasComplementables.map((l: any) => (
+                      <option key={l.jobId} value={l.jobId}>
+                        {String(l.mes).padStart(2, '0')}/{l.anio} - {l.novedad || 'Sin novedad'} ({l.totalTarifas} registros)
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-slate-500 mt-1.5">Se aplica a las suscripciones con porcentaje, junto con la 'tar' del mismo periodo.</p>
+                </div>
               </div>
             )}
           </div>
 
-          <div className="rounded-xl bg-petroleo-50/60 border border-petroleo-100 p-5">
-            <h3 className="text-sm font-semibold text-petroleo-900">Columnas requeridas</h3>
-            <p className="text-sm text-slate-500 mt-1 mb-4">
-              El archivo CSV debe contener exactamente estas columnas en la primera fila.
-            </p>
-            <div className="flex flex-wrap gap-2">
+          <div>
+            <p className="label">Columnas del archivo (primera fila)</p>
+            <div className="flex flex-wrap gap-1.5">
               {currentConfig.columns.map((col, index) => (
-                <span key={index} className="px-2.5 py-1 bg-white text-petroleo-800 text-xs font-medium rounded-md border border-borde font-mono">
+                <span key={index} className="px-2 py-0.5 bg-fondo text-petroleo-800 text-xs rounded-md border border-borde font-mono">
                   {col}
                 </span>
               ))}
             </div>
           </div>
 
-          <div className="border-2 border-dashed border-petroleo-200 rounded-xl px-6 py-10 flex flex-col items-center justify-center text-center bg-white hover:bg-petroleo-50/40 transition-colors">
-            <p className="text-sm font-semibold text-petroleo-900">Seleccione el archivo a importar</p>
-            <p className="text-xs text-slate-400 mt-1 mb-5">Formato admitido: CSV</p>
-            <label className={`btn-primary ${isBusy ? 'opacity-50 cursor-not-allowed' : ''}`}>
-              Examinar archivo CSV
+          <div className="border border-dashed border-petroleo-200 rounded-lg px-6 py-7 flex flex-col items-center justify-center text-center bg-fondo">
+            <p className="text-sm text-slate-500 mb-3">Archivo CSV</p>
+            <label className={`btn-secondary ${isBusy ? 'opacity-50 cursor-not-allowed' : ''}`}>
+              Seleccionar archivo
               <input 
                 type="file" 
                 accept=".csv" 
@@ -213,7 +274,7 @@ export default function Importar() {
           </div>
 
           {selectedFile && (
-            <div className="rounded-xl border border-borde bg-fondo p-5">
+            <div className="rounded-lg border border-borde p-4">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="min-w-0">
                   <p className="label mb-0.5">Archivo seleccionado</p>
@@ -253,14 +314,12 @@ export default function Importar() {
       </div>
 
       {/* ZONA DE PELIGRO: RESET DE FÁBRICA */}
-      <div className="mt-8 card border-red-200 border-l-4 border-l-red-500">
+      <div className="card border-red-200">
         <div className="card-body flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-red-600">Zona de peligro</p>
-            <h2 className="mt-1 text-base font-semibold">Restablecer sistema (reset de fábrica)</h2>
-            <p className="text-sm text-slate-600 mt-1 max-w-2xl">
-              Esta acción eliminará todas las tarifas, versiones, asignaciones y reliquidaciones calculadas.
-              <strong className="text-red-700 ml-1">Las facturas originales y los aprovechadores no se verán afectados.</strong>
+            <h2 className="card-title text-red-700">Restablecer sistema</h2>
+            <p className="card-hint max-w-2xl">
+              Borra tarifas, versiones, asignaciones y reliquidaciones. No toca facturas ni aprovechadores. Solo administrador.
             </p>
           </div>
           <button
@@ -268,8 +327,8 @@ export default function Importar() {
             onClick={() => {
               toast((t) => (
                 <div className="flex flex-col gap-2">
-                  <p className="font-semibold text-sm text-petroleo-900">¿Está absolutamente seguro?</p>
-                  <p className="text-xs text-slate-500">Esto vaciará las tablas de tarifas y cálculos.</p>
+                  <p className="font-semibold text-sm text-petroleo-900">¿Restablecer el sistema?</p>
+                  <p className="text-xs text-slate-500">Se vacían las tablas de tarifas y cálculos.</p>
                   <div className="flex gap-2 mt-2">
                     <button 
                       onClick={async () => {
@@ -277,7 +336,7 @@ export default function Importar() {
                         const loadingToast = toast.loading('Reseteando sistema...');
                         try {
                           await resetFactoryTarifas();
-                          toast.success('¡Sistema reseteado como nuevo!', { id: loadingToast });
+                          toast.success('Sistema restablecido.', { id: loadingToast });
                           setTimeout(() => window.location.reload(), 1500);
                         } catch (error: any) {
                           const msg = error?.response?.status === 403
@@ -288,7 +347,7 @@ export default function Importar() {
                       }}
                       className="btn-sm inline-flex items-center rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700 transition-colors cursor-pointer"
                     >
-                      Sí, purgar datos
+                      Restablecer
                     </button>
                     <button 
                       onClick={() => toast.dismiss(t.id)}
@@ -302,7 +361,7 @@ export default function Importar() {
             }}
             className="btn-danger shrink-0"
           >
-            Resetear sistema
+            Restablecer
           </button>
         </div>
       </div>

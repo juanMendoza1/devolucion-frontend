@@ -18,9 +18,8 @@ export default function Dashboard() {
   const encabezado = (
     <div className="page-header">
       <div>
-        <p className="page-kicker">Datos</p>
         <h1 className="page-title">Panel general</h1>
-        <p className="page-subtitle">Resumen de las devoluciones liquidadas y su distribución por aprovechador.</p>
+        <p className="page-subtitle">Devoluciones liquidadas y su distribución por aprovechador.</p>
       </div>
     </div>
   );
@@ -29,7 +28,7 @@ export default function Dashboard() {
     return (
       <div className="max-w-7xl">
         {encabezado}
-        <div className="card card-body py-16 text-center text-slate-400 text-sm">
+        <div className="card empty-state">
           <span className="spinner mr-2" /> Calculando estadísticas...
         </div>
       </div>
@@ -40,7 +39,7 @@ export default function Dashboard() {
     return (
       <div className="max-w-7xl">
         {encabezado}
-        <div className="card card-body py-16 text-center text-sm font-medium text-red-600">
+        <div className="card empty-state text-red-600">
           No fue posible cargar las estadísticas.
         </div>
       </div>
@@ -55,58 +54,53 @@ export default function Dashboard() {
   const conDatos = filas.some((f) => f.total !== 0 || f.tarifasAsignadas > 0);
 
   return (
-    <div className="max-w-7xl space-y-6">
+    <div className="max-w-7xl space-y-5">
       {encabezado}
 
       {/* Indicadores globales */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-        <div className="kpi">
-          <p className="kpi-label">Devoluciones liquidadas</p>
-          <p className="kpi-value">{fmtNum(totales.devoluciones)}</p>
-        </div>
-        <div className="kpi">
-          <p className="kpi-label">Tarifas liquidadas</p>
-          <p className="kpi-value">
-            {fmtNum(totales.tarifas_liquidadas)}
-            <span className="text-base font-semibold text-slate-400"> de {fmtNum(totales.tarifas_cargadas)}</span>
-          </p>
-        </div>
-        <div className="kpi">
-          <p className="kpi-label">Usuarios en devoluciones</p>
-          <p className="kpi-value">{fmtNum(totales.usuarios)}</p>
-        </div>
-        <div className="kpi border-l-verde-500">
-          <p className="kpi-label">Total a devolver</p>
-          <p className="kpi-value">{fmtValor(totales.total)}</p>
-          <p className="text-xs text-slate-400 mt-1 tabular-nums">
-            Capital {fmtValor(totales.capital)} · Intereses {fmtValor(totales.intereses)}
-          </p>
+      <div className="card overflow-hidden">
+        <div className="stat-strip grid-cols-2 xl:grid-cols-4 border-b-0">
+          <div className="stat">
+            <p className="stat-label">Devoluciones</p>
+            <p className="stat-value text-lg">{fmtNum(totales.devoluciones)}</p>
+          </div>
+          <div className="stat">
+            <p className="stat-label">Tarifas liquidadas</p>
+            <p className="stat-value text-lg">
+              {fmtNum(totales.tarifas_liquidadas)}
+              <span className="text-sm font-semibold text-slate-400"> de {fmtNum(totales.tarifas_cargadas)}</span>
+            </p>
+          </div>
+          <div className="stat">
+            <p className="stat-label">Usuarios</p>
+            <p className="stat-value text-lg">{fmtNum(totales.usuarios)}</p>
+          </div>
+          <div className="stat bg-verde-50/60">
+            <p className="stat-label">Total a devolver</p>
+            <p className="stat-value text-lg">{fmtValor(totales.total)}</p>
+            <p className="text-[11px] text-slate-500 tabular-nums">Capital {fmtValor(totales.capital)} · Intereses {fmtValor(totales.intereses)}</p>
+          </div>
         </div>
       </div>
 
       {!conDatos ? (
-        <div className="card card-body py-16 text-center">
-          <p className="text-sm font-semibold text-petroleo-900">Aún no hay estadísticas</p>
-          <p className="text-sm text-slate-400 mt-1">
-            Registre aprovechadores, asígneles tarifas y liquide una devolución para ver aquí su distribución.
-          </p>
-        </div>
+        <div className="card empty-state">Sin estadísticas. Asigne tarifas a los aprovechadores y liquide una devolución.</div>
       ) : (
         <>
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
             {/* Gráfica 1: total devuelto por aprovechador (capital + intereses) */}
             <div className="card">
               <div className="card-header">
                 <div>
-                  <h2 className="text-base font-semibold">Total a devolver por aprovechador</h2>
-                  <p className="text-xs text-slate-500 mt-0.5">Capital e intereses de las tarifas vinculadas.</p>
+                  <h2 className="card-title">Total por aprovechador</h2>
+                  <p className="card-hint">Capital e intereses de sus tarifas.</p>
                 </div>
                 <div className="flex items-center gap-4 text-xs text-slate-500 shrink-0">
                   <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-petroleo-600" /> Capital</span>
                   <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-verde-400" /> Intereses</span>
                 </div>
               </div>
-              <div className="card-body space-y-5">
+              <div className="card-body space-y-4">
                 {filas.map((f) => {
                   const ancho = maxTotal ? (Math.abs(f.total) / maxTotal) * 100 : 0;
                   const parteCapital = f.total ? (Math.abs(f.capital) / (Math.abs(f.capital) + Math.abs(f.intereses))) * 100 : 0;
@@ -116,10 +110,10 @@ export default function Dashboard() {
                         <p className={`text-sm font-semibold truncate ${f.id === null ? 'text-amber-700' : 'text-petroleo-900'}`}>{f.nombre}</p>
                         <p className="text-sm font-bold text-petroleo-900 tabular-nums shrink-0">{fmtValor(f.total)}</p>
                       </div>
-                      <div className="h-3 w-full rounded-full bg-petroleo-50 overflow-hidden">
-                        <div className="h-3 flex" style={{ width: `${ancho}%` }}>
-                          <div className="h-3 bg-petroleo-600" style={{ width: `${parteCapital}%` }} />
-                          <div className="h-3 bg-verde-400" style={{ width: `${100 - parteCapital}%` }} />
+                      <div className="h-2.5 w-full rounded-full bg-petroleo-50 overflow-hidden">
+                        <div className="h-2.5 flex" style={{ width: `${ancho}%` }}>
+                          <div className="h-2.5 bg-petroleo-600" style={{ width: `${parteCapital}%` }} />
+                          <div className="h-2.5 bg-verde-400" style={{ width: `${100 - parteCapital}%` }} />
                         </div>
                       </div>
                     </div>
@@ -132,11 +126,11 @@ export default function Dashboard() {
             <div className="card">
               <div className="card-header">
                 <div>
-                  <h2 className="text-base font-semibold">Usuarios beneficiados y avance de tarifas</h2>
-                  <p className="text-xs text-slate-500 mt-0.5">Usuarios con devolución por tarifa, y tarifas liquidadas sobre asignadas.</p>
+                  <h2 className="card-title">Usuarios y avance de tarifas</h2>
+                  <p className="card-hint">Usuarios con devolución y tarifas liquidadas sobre asignadas.</p>
                 </div>
               </div>
-              <div className="card-body space-y-5">
+              <div className="card-body space-y-4">
                 {filas.map((f) => {
                   const anchoUsuarios = maxUsuarios ? (f.usuarios / maxUsuarios) * 100 : 0;
                   const avance = f.tarifasAsignadas ? (f.tarifasLiquidadas / f.tarifasAsignadas) * 100 : 0;
@@ -146,8 +140,8 @@ export default function Dashboard() {
                         <p className={`text-sm font-semibold truncate ${f.id === null ? 'text-amber-700' : 'text-petroleo-900'}`}>{f.nombre}</p>
                         <p className="text-sm font-bold text-petroleo-900 tabular-nums shrink-0">{fmtNum(f.usuarios)}</p>
                       </div>
-                      <div className="h-3 w-full rounded-full bg-petroleo-50 overflow-hidden">
-                        <div className="h-3 rounded-full bg-petroleo-500" style={{ width: `${anchoUsuarios}%` }} />
+                      <div className="h-2.5 w-full rounded-full bg-petroleo-50 overflow-hidden">
+                        <div className="h-2.5 rounded-full bg-petroleo-500" style={{ width: `${anchoUsuarios}%` }} />
                       </div>
                       <div className="mt-2 flex items-center gap-3">
                         <div className="h-1.5 flex-1 rounded-full bg-slate-100 overflow-hidden">
@@ -168,10 +162,8 @@ export default function Dashboard() {
           <div className="card overflow-hidden">
             <div className="card-header">
               <div>
-                <h2 className="text-base font-semibold">Detalle por aprovechador</h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Una tarifa vinculada a varias asociaciones suma en cada una de ellas.
-                </p>
+                <h2 className="card-title">Detalle por aprovechador</h2>
+                <p className="card-hint">Una tarifa vinculada a varias asociaciones suma en cada una.</p>
               </div>
             </div>
             <div className="overflow-x-auto">
@@ -181,8 +173,8 @@ export default function Dashboard() {
                     <th>Aprovechador</th>
                     <th>NIT</th>
                     <th>Estado</th>
-                    <th className="text-right">Tarifas asignadas</th>
-                    <th className="text-right">Tarifas liquidadas</th>
+                    <th className="text-right">Asignadas</th>
+                    <th className="text-right">Liquidadas</th>
                     <th className="text-right">Usuarios</th>
                     <th className="text-right">Capital</th>
                     <th className="text-right">Intereses</th>
@@ -192,7 +184,7 @@ export default function Dashboard() {
                 <tbody>
                   {filas.map((f: EstadisticaAprovechador) => (
                     <tr key={f.id ?? 'sin'}>
-                      <td className={`font-semibold ${f.id === null ? 'text-amber-700' : 'text-petroleo-900'}`}>{f.nombre}</td>
+                      <td className={`font-semibold text-sm ${f.id === null ? 'text-amber-700' : 'text-petroleo-900'}`}>{f.nombre}</td>
                       <td className="font-mono text-xs">{f.nit ?? '-'}</td>
                       <td>
                         {f.id === null ? <span className="badge-warn">Sin asignar</span>

@@ -34,14 +34,12 @@ export default function ReporteConsolidadoMes({ devoluciones, cargando }: { devo
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="text-base font-semibold">Consolidado mes</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Por mes de facturación: capital (mes inicial de cada tarifa), tasa, interés liquidado (solo usuarios que pagaron) y acumulado.
-          </p>
+          <h2 className="card-title">Consolidado mes</h2>
+          <p className="card-hint">Por mes de facturación: capital, tasa, interés y acumulado.</p>
         </div>
       </div>
 
-      <div className="card-body space-y-6">
+      <div className="card-body space-y-5">
         <div className="flex flex-wrap items-end gap-4">
           <div className="flex-1 min-w-64 max-w-lg">
             <label className="label" htmlFor="devolucion-consolidado">Devolución</label>
@@ -53,7 +51,7 @@ export default function ReporteConsolidadoMes({ devoluciones, cargando }: { devo
               disabled={cargando || descarga.isPending}
             >
               <option value="">
-                {cargando ? 'Cargando devoluciones...' : devoluciones.length === 0 ? 'No hay devoluciones liquidadas' : '-- Seleccione una devolución --'}
+                {cargando ? 'Cargando devoluciones...' : devoluciones.length === 0 ? 'No hay devoluciones liquidadas' : 'Seleccione'}
               </option>
               {devoluciones.map((d: any) => (
                 <option key={d.id} value={d.id}>{d.nombreDevolucion}</option>
@@ -62,13 +60,13 @@ export default function ReporteConsolidadoMes({ devoluciones, cargando }: { devo
           </div>
           <div>
             <label className="label">Presentación</label>
-            <div className="inline-flex gap-1 rounded-xl border border-borde bg-white p-1">
-              {([['CONSOLIDADO', 'Consolidado'], ['POR_MES', 'Por mes (una hoja por tarifa)']] as const).map(([valor, texto]) => (
+            <div className="segmented">
+              {([['CONSOLIDADO', 'Consolidado'], ['POR_MES', 'Una hoja por tarifa']] as const).map(([valor, texto]) => (
                 <button
                   key={valor}
                   onClick={() => setModo(valor)}
                   disabled={descarga.isPending}
-                  className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${modo === valor ? 'bg-petroleo-700 text-white shadow-sm' : 'text-petroleo-700 hover:bg-petroleo-50'}`}
+                  className={`segmented-item ${modo === valor ? 'segmented-item-active' : ''}`}
                 >
                   {texto}
                 </button>
@@ -81,27 +79,27 @@ export default function ReporteConsolidadoMes({ devoluciones, cargando }: { devo
             onClick={() => descarga.mutate()}
           >
             {descarga.isPending && <span className="spinner" />}
-            {descarga.isPending ? 'Generando Excel...' : 'Descargar Excel'}
+            {descarga.isPending ? 'Generando...' : 'Descargar Excel'}
           </button>
         </div>
 
         {maestroId !== null && (
           isFetching ? (
-            <div className="rounded-xl border border-borde bg-fondo py-10 text-center text-sm text-slate-400">
+            <div className="rounded-lg border border-borde bg-fondo py-10 text-center text-sm text-slate-400">
               <span className="spinner mr-2" /> Calculando el consolidado...
             </div>
           ) : isError ? (
-            <div className="rounded-xl border border-red-200 bg-red-50 py-6 text-center text-sm text-red-700">
+            <div className="rounded-lg border border-red-200 bg-red-50 py-6 text-center text-sm text-red-700">
               No fue posible consultar la devolución.
             </div>
           ) : !tablas?.length ? (
-            <div className="rounded-xl border border-borde bg-fondo py-10 text-center text-sm text-slate-400">
+            <div className="rounded-lg border border-borde bg-fondo py-10 text-center text-sm text-slate-400">
               La devolución no tiene resultados.
             </div>
           ) : (
             <div className="space-y-6">
               {tablas.map((t) => (
-                <div key={t.nombre} className="rounded-xl border border-borde overflow-hidden">
+                <div key={t.nombre} className="rounded-lg border border-borde overflow-hidden">
                   {modo === 'POR_MES' && (
                     <div className="px-5 py-3 bg-petroleo-50 border-b border-borde">
                       <p className="text-sm font-bold text-petroleo-900">{t.nombre}</p>
@@ -128,7 +126,7 @@ export default function ReporteConsolidadoMes({ devoluciones, cargando }: { devo
                             <td className="text-right tabular-nums font-semibold text-petroleo-900">{fmtValor(f.acumulado)}</td>
                           </tr>
                         ))}
-                        <tr className="bg-verde-50 hover:bg-verde-50">
+                        <tr className="bg-fondo hover:bg-fondo">
                           <td className="font-bold text-petroleo-900">Total</td>
                           <td className="text-right tabular-nums font-bold">{fmtValor(t.totalCapital)}</td>
                           <td />

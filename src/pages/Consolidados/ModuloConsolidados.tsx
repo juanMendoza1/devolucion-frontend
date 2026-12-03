@@ -1,272 +1,248 @@
-import { useState, useEffect, useMemo } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { reliquidacionApi } from '../../api/reliquidacion';
 import type { DevolucionMaestro, DesgloseMes } from '../../types/reliquidacion';
-import toast from 'react-hot-toast';
+import { fmtFecha, fmtNumero, fmtPct, fmtValor, periodo } from '../../utils/formato';
 
 export default function ModuloConsolidados() {
-  const [consolidados, setConsolidados] = useState<DevolucionMaestro[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  
-  // Estados para el Modal de Detalle
-  const [modalOpen, setModalOpen] = useState(false);
-  const [detalleMensual, setDetalleMensual] = useState<DesgloseMes[]>([]);
-  const [maestroSeleccionado, setMaestroSeleccionado] = useState<DevolucionMaestro | null>(null);
-  const [isLoadingDetalle, setIsLoadingDetalle] = useState(false);
-
-  // Estado para manejar los acordeones abiertos
-  const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
+  const [seleccionado, setSeleccionado] = useState<number | null>(null);
+  const [filtro, setFiltro] = useState('');
+  const { data: consolidados = [], isLoading, isError } = useQuery({
+    queryKey: ['consolidados'],
+    queryFn: reliquidacionApi.getConsolidados,
+  });
 
   useEffect(() => {
-    const cargarDatos = async () => {
-      try {
-        const data = await reliquidacionApi.getConsolidados();
-        setConsolidados(data);
-      } catch (error) {
-        toast.error('Error al cargar el historial de consolidados.');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    cargarDatos();
-  }, []);
+    if (seleccionado === null && consolidados.length > 0) setSeleccionado(consolidados[0].id);
+  }, [consolidados, seleccionado]);
 
-  const abrirDetalle = async (maestro: DevolucionMaestro) => {
-    setMaestroSeleccionado(maestro);
-    setModalOpen(true);
-    setIsLoadingDetalle(true);
-    setExpandedGroups([]); // Cerramos todos los acordeones al abrir un modal nuevo
-    try {
-      const data = await reliquidacionApi.getDesgloseMaestro(maestro.id);
-      setDetalleMensual(data);
-    } catch (error) {
-      toast.error('Error al cargar el detalle mensual.');
-    } finally {
-      setIsLoadingDetalle(false);
-    }
-  };
+  const visibles = consolidados.filter((c) => c.nombreDevolucion.toLowerCase().includes(filtro.trim().toLowerCase()));
+  const elegido = consolidados.find((c) => c.id === seleccionado);
+  const granTotal = consolidados.reduce((s, c) => s + Number(c.totalDevolucion || 0), 0);
 
-  const toggleGroup = (jobId: string) => {
-    setExpandedGroups(prev => 
-      prev.includes(jobId) ? prev.filter(id => id !== jobId) : [...prev, jobId]
-    );
-  };
-
-  // Lógica de agrupación para el Acordeón
-  const datosAgrupados = useMemo(() => {
-    return detalleMensual.reduce((acc, curr) => {
-      if (!acc[curr.jobId]) acc[curr.jobId] = [];
-      acc[curr.jobId].push(curr);
-      return acc;
-    }, {} as Record<string, DesgloseMes[]>);
-  }, [detalleMensual]);
-
-  // Calculamos la suma total exacta de lo que hay en pantalla
-  const sumaTotalConsolidado = useMemo(() => {
-    return detalleMensual.reduce((sum, item) => sum + (item.total || 0), 0);
-  }, [detalleMensual]);
-
-  const encabezado = (
-    <div className="page-header">
-      <div>
-        <p className="page-kicker">Cálculo</p>
-        <h1 className="page-title">Consolidados</h1>
-        <p className="page-subtitle">Historial de devoluciones calculadas, con su desglose mensual por tarifa.</p>
+  return (
+    <div className="max-w-7xl space-y-5">
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Consolidados</h1>
+          <p className="page-subtitle">Devoluciones calculadas y su detalle mensual por tarifa.</p>
+        </div>
       </div>
-      {consolidados.length > 0 && (
-        <div className="kpi min-w-36">
-          <p className="kpi-label">Ejecuciones</p>
-          <p className="kpi-value">{consolidados.length}</p>
+
+      {isLoading ? (
+        <div className="card empty-state"><span className="spinner mr-2" /> Cargando consolidados...</div>
+      ) : isError ? (
+        <div className="card empty-state text-red-600">No se pudieron cargar los consolidados.</div>
+      ) : consolidados.length === 0 ? (
+        <div className="card empty-state">Sin devoluciones calculadas.</div>
+      ) : (
+        <div className="grid grid-cols-1 xl:grid-cols-[20rem_minmax(0,1fr)] gap-5 items-start">
+          <div className="card overflow-hidden">
+            <div className="card-header">
+              <div>
+                <p className="card-title">Devoluciones</p>
+                <p className="card-hint">{consolidados.length} · {fmtValor(granTotal)}</p>
+              </div>
+            </div>
+            {consolidados.length > 5 && (
+              <div className="px-4 py-3 border-b border-borde">
+                <input className="input py-1.5" placeholder="Buscar" value={filtro} onChange={(e) => setFiltro(e.target.value)} />
+              </div>
+            )}
+            <ul className="divide-y divide-borde max-h-[70vh] overflow-auto">
+              {visibles.map((c) => (
+                <li key={c.id}>
+                  <button
+                    onClick={() => setSeleccionado(c.id)}
+                    className={`w-full text-left px-5 py-3 cursor-pointer transition-colors border-l-[3px] ${seleccionado === c.id ? 'bg-petroleo-50 border-petroleo-600' : 'hover:bg-fondo border-transparent'}`}
+                  >
+                    <div className="flex justify-between gap-2">
+                      <span className="text-sm font-semibold text-petroleo-900 truncate">{c.nombreDevolucion}</span>
+                      {c.esDemo && <span className="badge-off">prueba</span>}
+                    </div>
+                    <div className="mt-1 flex justify-between text-xs text-slate-500 tabular-nums">
+                      <span>#{c.id} · {fmtNumero(c.cantidadRegistros)} usuarios</span>
+                      <span className="font-semibold text-petroleo-800">{fmtValor(c.totalDevolucion)}</span>
+                    </div>
+                  </button>
+                </li>
+              ))}
+              {visibles.length === 0 && <li className="empty-state">Sin coincidencias.</li>}
+            </ul>
+          </div>
+
+          {elegido ? <DetalleConsolidado maestro={elegido} /> : <div className="card empty-state">Seleccione una devolución.</div>}
         </div>
       )}
     </div>
   );
+}
 
-  if (isLoading) {
-    return (
-      <div className="max-w-7xl">
-        {encabezado}
-        <div className="card card-body py-16 text-center text-slate-400 text-sm">
-          <span className="spinner mr-2" /> Cargando consolidados...
-        </div>
-      </div>
-    );
-  }
+interface GrupoTarifa {
+  jobId: string;
+  concepto: string;
+  inicio: DesgloseMes;
+  fin: DesgloseMes;
+  usuarios: number;
+  capital: number;
+  intereses: number;
+  total: number;
+  meses: DesgloseMes[];
+}
+
+function DetalleConsolidado({ maestro }: { maestro: DevolucionMaestro }) {
+  const [abiertos, setAbiertos] = useState<string[]>([]);
+  const { data: meses = [], isLoading, isError } = useQuery({
+    queryKey: ['consolidado-detalle', maestro.id],
+    queryFn: () => reliquidacionApi.getDesgloseMaestro(maestro.id),
+  });
+
+  useEffect(() => setAbiertos([]), [maestro.id]);
+
+  const grupos = useMemo<GrupoTarifa[]>(() => {
+    const porJob = new Map<string, DesgloseMes[]>();
+    meses.forEach((m: DesgloseMes) => porJob.set(m.jobId, [...(porJob.get(m.jobId) ?? []), m]));
+    return [...porJob.entries()].map(([jobId, filas]) => ({
+      jobId,
+      concepto: filas[0].concepto,
+      inicio: filas[0],
+      fin: filas[filas.length - 1],
+      usuarios: Math.max(...filas.map((f) => f.usuarios || 0)),
+      capital: filas.reduce((s, f) => s + (f.capital || 0), 0),
+      intereses: filas.reduce((s, f) => s + (f.intereses || 0), 0),
+      total: filas.reduce((s, f) => s + (f.total || 0), 0),
+      meses: filas,
+    }));
+  }, [meses]);
+
+  const total = Number(maestro.totalDevolucion) || grupos.reduce((s, g) => s + g.total, 0);
+  const alternar = (jobId: string) =>
+    setAbiertos((prev) => (prev.includes(jobId) ? prev.filter((j) => j !== jobId) : [...prev, jobId]));
 
   return (
-    <div className="max-w-7xl pb-12 relative">
-      {encabezado}
-
-      {/* TABLA PRINCIPAL */}
+    <div className="space-y-5 min-w-0">
       <div className="card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="table-base whitespace-nowrap">
-            <thead>
-              <tr>
-                <th>Tarifa / entorno</th>
-                <th>Nombre de devolución</th>
-                <th className="text-right">Usuarios</th>
-                <th className="text-right">Total capital</th>
-                <th className="text-right">Total intereses</th>
-                <th className="text-right">Total reliquidado</th>
-                <th className="text-right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {consolidados.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-16 text-center whitespace-normal">
-                    <p className="text-sm font-semibold text-petroleo-900">No hay ejecuciones registradas</p>
-                    <p className="text-sm text-slate-400 mt-1">Las devoluciones calculadas en el módulo de reliquidación aparecerán aquí.</p>
-                  </td>
-                </tr>
-              ) : (
-                consolidados.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <div className="font-mono text-xs text-slate-400 mb-1">
-                        #{item.id} · {new Date(item.fechaCalculo).toLocaleDateString()}
-                      </div>
-                      {item.esDemo ? (
-                        <span className="badge-warn">Prueba</span>
-                      ) : (
-                        <span className="badge-ok">Producción</span>
-                      )}
-                    </td>
-                    <td className="font-bold text-petroleo-900 uppercase">{item.nombreDevolucion}</td>
-                    <td className="text-right tabular-nums font-semibold">{item.cantidadRegistros.toLocaleString('es-CO')}</td>
-                    <td className="text-right tabular-nums text-slate-500">${(item.totalCapital || 0).toLocaleString('es-CO')}</td>
-                    <td className="text-right tabular-nums text-petroleo-600">{item.totalIntereses > 0 ? '+' : ''}${(item.totalIntereses || 0).toLocaleString('es-CO')}</td>
-                    <td className="text-right tabular-nums font-bold text-petroleo-900 text-base">${item.totalDevolucion.toLocaleString('es-CO')}</td>
-                    <td className="text-right">
-                      <button onClick={() => abrirDetalle(item)} className="btn-link">
-                        Ver detalle
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+        <div className="card-header">
+          <div>
+            <p className="card-title">{maestro.nombreDevolucion}</p>
+            <p className="card-hint">
+              #{maestro.id} · calculada {fmtFecha(maestro.fechaCalculo)}{maestro.usuario ? ` por ${maestro.usuario}` : ''}
+            </p>
+          </div>
+        </div>
+        <div className="stat-strip grid-cols-2 lg:grid-cols-4 border-b-0">
+          <div className="stat">
+            <p className="stat-label">Usuarios</p>
+            <p className="stat-value text-sm">{fmtNumero(maestro.cantidadRegistros)}</p>
+            <p className="text-[11px] text-slate-500">{fmtNumero(maestro.cantidadTarifas)} tarifa(s)</p>
+          </div>
+          <div className="stat"><p className="stat-label">Capital</p><p className="stat-value text-sm">{fmtValor(maestro.totalCapital)}</p></div>
+          <div className="stat"><p className="stat-label">Intereses</p><p className="stat-value text-sm">{fmtValor(maestro.totalIntereses)}</p></div>
+          <div className="stat bg-verde-50/60"><p className="stat-label">Total</p><p className="stat-value text-sm">{fmtValor(maestro.totalDevolucion)}</p></div>
         </div>
       </div>
 
-      {/* MODAL DE DESGLOSE TIPO ACORDEÓN */}
-      {modalOpen && maestroSeleccionado && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-petroleo-950/50 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-elevada w-full max-w-5xl overflow-hidden flex flex-col max-h-[85vh] border border-borde">
-            
-            <div className="card-header bg-petroleo-50 shrink-0">
-              <div>
-                <h3 className="text-lg font-bold">Devolución mensual por tarifa</h3>
-                <p className="text-xs text-slate-500 mt-1 uppercase tracking-wide">
-                  Devolución: <span className="font-semibold text-petroleo-900">{maestroSeleccionado.nombreDevolucion}</span>
-                </p>
-              </div>
-              <button onClick={() => setModalOpen(false)} className="btn-secondary btn-sm">
-                Cerrar
-              </button>
-            </div>
+      <div className="card overflow-hidden">
+        <div className="card-header">
+          <div>
+            <p className="card-title">Detalle por tarifa</p>
+            <p className="card-hint">Seleccione una tarifa para ver sus meses.</p>
+          </div>
+          {grupos.length > 1 && (
+            <button className="btn-link text-xs" onClick={() => setAbiertos(abiertos.length ? [] : grupos.map((g) => g.jobId))}>
+              {abiertos.length ? 'Cerrar todas' : 'Abrir todas'}
+            </button>
+          )}
+        </div>
 
-            <div className="flex-1 overflow-auto bg-white p-6 space-y-4">
-              {isLoadingDetalle ? (
-                <div className="flex justify-center items-center h-40 text-sm text-slate-400">
-                  <span className="spinner mr-2" /> Cargando desglose...
-                </div>
-              ) : Object.keys(datosAgrupados).length === 0 ? (
-                <div className="flex justify-center items-center h-40">
-                  <span className="text-sm text-slate-400">No hay datos mensuales registrados.</span>
-                </div>
-              ) : (
-                <>
-                  {/* RENDERIZADO DEL ACORDEÓN */}
-                  {Object.entries(datosAgrupados).map(([jobId, meses]) => {
-                    const isExpanded = expandedGroups.includes(jobId);
-                    
-                    // Cálculo de la cabecera resumen de la tarifa
-                    const mesInicial = meses[0];
-                    const maxUsuarios = Math.max(...meses.map(m => m.usuarios));
-                    const sumaCapital = meses.reduce((sum, m) => sum + (m.capital || 0), 0);
-                    const sumaIntereses = meses.reduce((sum, m) => sum + (m.intereses || 0), 0);
-                    const sumaTotal = meses.reduce((sum, m) => sum + (m.total || 0), 0);
-
-                    return (
-                      <div key={jobId} className="border border-borde rounded-xl overflow-hidden bg-white shadow-suave">
-                        {/* CABECERA DEL ACORDEÓN (CLICKABLE) */}
-                        <button 
-                          onClick={() => toggleGroup(jobId)} 
-                          className={`w-full flex items-center justify-between gap-4 px-5 py-4 transition-colors text-left cursor-pointer ${isExpanded ? 'bg-petroleo-50' : 'bg-white hover:bg-petroleo-50/60'}`}
-                        >
-                          <div className="grid grid-cols-2 md:grid-cols-6 gap-4 w-full items-center">
-                            <div>
-                              <p className="kpi-label text-[10px] mb-0.5">Inicio tarifa</p>
-                              <p className="font-bold text-petroleo-900 text-sm tabular-nums">{String(mesInicial.mes).padStart(2, '0')} / {mesInicial.anio}</p>
+        {isLoading ? (
+          <div className="empty-state"><span className="spinner mr-2" /> Cargando detalle...</div>
+        ) : isError ? (
+          <div className="empty-state text-red-600">No se pudo cargar el detalle.</div>
+        ) : grupos.length === 0 ? (
+          <div className="empty-state">Sin meses registrados.</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table-base whitespace-nowrap text-[13px]">
+              <thead>
+                <tr>
+                  <th>Tarifa</th>
+                  <th className="text-right">Usuarios</th>
+                  <th className="text-right">Capital</th>
+                  <th className="text-right">Intereses</th>
+                  <th className="text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {grupos.map((g) => {
+                  const abierto = abiertos.includes(g.jobId);
+                  const part = total ? (g.total / total) * 100 : 0;
+                  return (
+                    <Fragment key={g.jobId}>
+                      <tr onClick={() => alternar(g.jobId)} className={`cursor-pointer ${abierto ? 'bg-petroleo-50 hover:bg-petroleo-50' : ''}`}>
+                        <td>
+                          <p className="font-semibold text-petroleo-900">{g.concepto} · {periodo(g.inicio.mes, g.inicio.anio)}</p>
+                          <p className="text-[11px] text-slate-400 tabular-nums">
+                            {periodo(g.inicio.mes, g.inicio.anio)} a {periodo(g.fin.mes, g.fin.anio)} · {g.meses.length} meses · <span className="text-petroleo-600 font-semibold">{abierto ? 'ocultar' : 'ver meses'}</span>
+                          </p>
+                        </td>
+                        <td className="text-right tabular-nums">{fmtNumero(g.usuarios)}</td>
+                        <td className="text-right tabular-nums text-slate-600">{fmtValor(g.capital)}</td>
+                        <td className="text-right tabular-nums text-slate-600">{fmtValor(g.intereses)}</td>
+                        <td className="text-right">
+                          <p className="tabular-nums font-bold text-petroleo-900">{fmtValor(g.total)}</p>
+                          <div className="mt-1 flex items-center justify-end gap-2">
+                            <div className="h-1 w-20 rounded-full bg-petroleo-100 overflow-hidden">
+                              <div className="h-1 rounded-full bg-petroleo-500" style={{ width: `${Math.min(100, Math.abs(part))}%` }} />
                             </div>
-                            <div>
-                              <p className="kpi-label text-[10px] mb-0.5">Concepto</p>
-                              <p className="font-semibold text-petroleo-900 text-sm">{mesInicial.concepto}</p>
-                            </div>
-                            <div className="text-right">
-                              <p className="kpi-label text-[10px] mb-0.5">Usuarios</p>
-                              <p className="font-semibold text-slate-700 text-sm tabular-nums">{maxUsuarios.toLocaleString('es-CO')}</p>
-                            </div>
-                            <div className="text-right">
-                              <p className="kpi-label text-[10px] mb-0.5">Capital base</p>
-                              <p className="font-semibold text-petroleo-900 text-sm tabular-nums">${sumaCapital.toLocaleString('es-CO')}</p>
-                            </div>
-                            <div className="text-right">
-                              <p className="kpi-label text-[10px] mb-0.5">Intereses</p>
-                              <p className="font-semibold text-petroleo-600 text-sm tabular-nums">${sumaIntereses.toLocaleString('es-CO')}</p>
-                            </div>
-                            <div className="text-right">
-                              <p className="kpi-label text-[10px] mb-0.5">Subtotal tarifa</p>
-                              <p className="font-bold text-petroleo-900 text-base tabular-nums">${sumaTotal.toLocaleString('es-CO')}</p>
-                            </div>
+                            <span className="text-[11px] tabular-nums text-slate-500">{fmtPct(part, 1)}</span>
                           </div>
-                          <span className="shrink-0 w-16 text-right text-xs font-semibold text-petroleo-600">{isExpanded ? 'Ocultar' : 'Mostrar'}</span>
-                        </button>
-
-                        {/* CUERPO DEL ACORDEÓN (TABLA DETALLE) */}
-                        {isExpanded && (
-                          <div className="border-t border-borde overflow-x-auto">
+                        </td>
+                      </tr>
+                      {abierto && (
+                        <tr className="hover:bg-transparent">
+                          <td colSpan={5} className="p-0 bg-fondo">
                             <table className="table-base text-xs">
                               <thead>
                                 <tr>
-                                  <th>Periodo</th>
-                                  <th className="text-right">Usuarios activos</th>
-                                  <th className="text-right">Aporte capital</th>
-                                  <th className="text-right">Intereses mes</th>
-                                  <th className="text-right">Acumulado mes</th>
+                                  <th className="pl-10">Periodo</th>
+                                  <th className="text-right">Usuarios</th>
+                                  <th className="text-right">Capital</th>
+                                  <th className="text-right">Interés del mes</th>
+                                  <th className="text-right">Acumulado</th>
                                 </tr>
                               </thead>
                               <tbody>
-                                {meses.map((row, idx) => (
-                                  <tr key={idx}>
-                                    <td className="font-semibold tabular-nums">{String(row.mes).padStart(2, '0')} / {row.anio}</td>
-                                    <td className="text-right tabular-nums text-slate-500">{row.usuarios?.toLocaleString('es-CO')}</td>
-                                    <td className="text-right tabular-nums text-slate-500">${(row.capital || 0).toLocaleString('es-CO')}</td>
-                                    <td className="text-right tabular-nums text-slate-500">${(row.intereses || 0).toLocaleString('es-CO')}</td>
-                                    <td className="text-right tabular-nums font-semibold text-petroleo-900">${(row.total || 0).toLocaleString('es-CO')}</td>
+                                {g.meses.map((m) => (
+                                  <tr key={`${m.anio}-${m.mes}`}>
+                                    <td className="pl-10 font-semibold tabular-nums">{periodo(m.mes, m.anio)}</td>
+                                    <td className="text-right tabular-nums text-slate-500">{fmtNumero(m.usuarios)}</td>
+                                    <td className="text-right tabular-nums text-slate-500">{fmtValor(m.capital || 0)}</td>
+                                    <td className="text-right tabular-nums text-slate-500">{fmtValor(m.intereses || 0)}</td>
+                                    <td className="text-right tabular-nums font-semibold text-petroleo-900">{fmtValor(m.total || 0)}</td>
                                   </tr>
                                 ))}
                               </tbody>
                             </table>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                  
-                  {/* GRAN TOTAL DEL MODAL */}
-                  <div className="mt-6 bg-petroleo-900 rounded-xl px-6 py-5 flex flex-col md:flex-row items-center justify-between text-white">
-                     <span className="text-verde-300 font-semibold uppercase tracking-widest text-xs">Total consolidado</span>
-                     <span className="font-bold text-2xl mt-2 md:mt-0 tabular-nums">${sumaTotalConsolidado.toLocaleString('es-CO')}</span>
-                  </div>
-                </>
-              )}
-            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr className="bg-petroleo-50 text-petroleo-900 border-t-2 border-petroleo-200">
+                  <td colSpan={2} className="font-semibold text-xs uppercase tracking-widest text-petroleo-700">Total consolidado</td>
+                  <td className="text-right tabular-nums">{fmtValor(grupos.reduce((s, g) => s + g.capital, 0))}</td>
+                  <td className="text-right tabular-nums">{fmtValor(grupos.reduce((s, g) => s + g.intereses, 0))}</td>
+                  <td className="text-right tabular-nums font-bold">{fmtValor(grupos.reduce((s, g) => s + g.total, 0))}</td>
+                </tr>
+              </tfoot>
+            </table>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

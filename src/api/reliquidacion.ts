@@ -1,5 +1,5 @@
 import { api } from './axios';
-import type { ReliquidacionRequest, ReliquidacionResponse, ParametrosConfig , DevolucionMaestro,ConsolidadoMes } from '../types/reliquidacion';
+import type { ReliquidacionRequest, ReliquidacionResponse, ParametrosConfig, DevolucionMaestro, ConsolidadoMes, TarifaLiquidada } from '../types/reliquidacion';
 
 export const reliquidacionApi = {  
   calcular: async (data: ReliquidacionRequest): Promise<any> => {
@@ -30,6 +30,18 @@ export const reliquidacionApi = {
   getConsolidados: async (): Promise<DevolucionMaestro[]> => {
     
     const response = await api.get('/reliquidaciones/consolidados');
+    return response.data;
+  },
+
+  /** Tarifas de una devolución con la configuración con que se liquidaron. */
+  getTarifasMaestro: async (maestroId: number): Promise<TarifaLiquidada[]> => {
+    const response = await api.get(`/reliquidaciones/consolidados/${maestroId}/tarifas`);
+    return response.data;
+  },
+
+  /** Vuelve a liquidar una tarifa de la devolución con su configuración guardada. */
+  reliquidarTarifa: async (maestroId: number, tarifaId: number): Promise<any> => {
+    const response = await api.post(`/reliquidaciones/consolidados/${maestroId}/tarifas/${tarifaId}/reliquidar`);
     return response.data;
   },
 

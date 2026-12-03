@@ -90,3 +90,18 @@ export interface DesgloseMes {
   intereses: number;
   total: number;
 }
+
+/** Tarifa ya liquidada dentro de una devolución, con su configuración guardada. */
+export interface TarifaLiquidada {
+  id: number;
+  jobId: string;
+  nombreTarifa: string;
+  estado: string;
+  concepto: string | null;
+  tipoInteres: string | null;
+  usuarios: number | null;
+  periodos: number;
+  desde: Periodo | null;
+  hasta: Periodo | null;
+  mensajeError: string | null;
+}

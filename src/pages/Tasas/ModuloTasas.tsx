@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { getTasas, createTasa, updateTasa, deleteTasa, type TasaInteres } from '../../api/tasas';
 import { confirmar } from '../../utils/confirmar';
+import { MESES, fmtTasa, mensajeError, periodo } from '../../utils/formato';
 
 export default function ModuloTasas() {
   const queryClient = useQueryClient();
@@ -24,22 +25,22 @@ export default function ModuloTasas() {
   const mutationSave = useMutation({
     mutationFn: (tasa: TasaInteres) => tasaEditando ? updateTasa(tasaEditando.id!, tasa) : createTasa(tasa),
     onSuccess: () => {
-      toast.success(`Tasa ${tasaEditando ? 'actualizada' : 'creada'} con éxito`);
+      toast.success(tasaEditando ? 'Tasa actualizada.' : 'Tasa creada.');
       setIsModalOpen(false);
       queryClient.invalidateQueries({ queryKey: ['tasas'] });
     },
     onError: (error: any) => {
-      toast.error(error.response?.data?.error || 'Error al guardar la tasa');
+      toast.error(mensajeError(error, 'No se pudo guardar la tasa.'));
     }
   });
 
   const mutationDelete = useMutation({
     mutationFn: deleteTasa,
     onSuccess: () => {
-      toast.success('Tasa eliminada');
+      toast.success('Tasa eliminada.');
       queryClient.invalidateQueries({ queryKey: ['tasas'] });
     },
-    onError: () => toast.error('Error al eliminar')
+    onError: (e) => toast.error(mensajeError(e, 'No se pudo eliminar.'))
   });
 
   const abrirModal = (tasa?: TasaInteres) => {
@@ -68,16 +69,10 @@ export default function ModuloTasas() {
     <div className="max-w-5xl">
       <div className="page-header">
         <div>
-          <p className="page-kicker">Parametrización</p>
           <h1 className="page-title">Tasas de interés</h1>
-          <p className="page-subtitle">
-            Tasas de interés (TSI) por periodo usadas en los cálculos de reliquidación.
-          </p>
+          <p className="page-subtitle">Tasa mensual (TSI) por periodo. Se guarda con todos los decimales digitados.</p>
         </div>
-        <button 
-          onClick={() => abrirModal()}
-          className="btn-primary"
-        >
+        <button onClick={() => abrirModal()} className="btn-primary">
           Nueva tasa
         </button>
       </div>
@@ -88,35 +83,28 @@ export default function ModuloTasas() {
           <table className="table-base">
             <thead>
               <tr>
-                <th>Periodo (mes / año)</th>
-                <th className="text-right">Tasa de interés (TSI)</th>
-                <th className="text-right">Acciones</th>
+                <th>Periodo</th>
+                <th className="text-right">TSI</th>
+                <th className="text-right">Equivale a</th>
+                <th className="text-right"></th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={3} className="py-12 text-center text-slate-400"><span className="spinner mr-2" /> Cargando tasas...</td></tr>
+                <tr><td colSpan={4} className="empty-state"><span className="spinner mr-2" /> Cargando tasas...</td></tr>
               ) : data?.content?.length === 0 ? (
-                <tr>
-                  <td colSpan={3} className="py-16 text-center">
-                    <p className="text-sm font-semibold text-petroleo-900">No hay tasas registradas</p>
-                    <p className="text-sm text-slate-400 mt-1">Use el botón Nueva tasa para registrar la primera.</p>
-                  </td>
-                </tr>
+                <tr><td colSpan={4} className="empty-state">Sin tasas registradas.</td></tr>
               ) : (
                 data?.content?.map((tasa: TasaInteres) => (
                   <tr key={tasa.id}>
-                    <td className="font-semibold text-petroleo-900 tabular-nums">
-                      {String(tasa.mes).padStart(2, '0')} / {tasa.ano}
-                    </td>
-                    <td className="text-right font-mono font-semibold text-petroleo-800 tabular-nums">
-                      {tasa.tsi} %
-                    </td>
-                    <td className="text-right whitespace-nowrap space-x-3">
-                      <button onClick={() => abrirModal(tasa)} className="btn-link">
+                    <td className="font-semibold text-petroleo-900 tabular-nums">{periodo(tasa.mes, tasa.ano)}</td>
+                    <td className="text-right font-mono text-petroleo-800 tabular-nums">{tasa.tsi}</td>
+                    <td className="text-right tabular-nums text-slate-500">{fmtTasa(tasa.tsi)}</td>
+                    <td className="text-right whitespace-nowrap space-x-4">
+                      <button onClick={() => abrirModal(tasa)} className="btn-link text-xs">
                         Editar
                       </button>
-                      <button onClick={() => handleDelete(tasa.id!)} className="btn-link text-red-600 hover:text-red-700">
+                      <button onClick={() => handleDelete(tasa.id!)} className="btn-link text-xs text-red-600 hover:text-red-700">
                         Eliminar
                       </button>
                     </td>
@@ -129,10 +117,8 @@ export default function ModuloTasas() {
 
         {/* PAGINACIÓN */}
         {data?.totalPages > 0 && (
-          <div className="px-6 py-4 flex items-center justify-between border-t border-borde">
-            <p className="text-sm text-slate-500 tabular-nums">
-              Página <span className="font-semibold text-petroleo-900">{page + 1}</span> de <span className="font-semibold text-petroleo-900">{data.totalPages}</span>
-            </p>
+          <div className="px-5 py-3 flex items-center justify-between border-t border-borde">
+            <p className="text-sm text-slate-500 tabular-nums">Página {page + 1} de {data.totalPages}</p>
             <div className="flex gap-2">
               <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} className="btn-secondary btn-sm">Anterior</button>
               <button onClick={() => setPage(p => (!data.last ? p + 1 : p))} disabled={data?.last} className="btn-secondary btn-sm">Siguiente</button>
@@ -143,13 +129,12 @@ export default function ModuloTasas() {
 
       {/* MODAL FORMULARIO */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-petroleo-950/50 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-elevada w-full max-w-sm overflow-hidden">
+        <div className="modal-backdrop">
+          <div className="modal max-w-sm">
             <div className="card-header bg-petroleo-50">
-              <h3 className="text-base font-bold">{tasaEditando ? 'Editar tasa' : 'Nueva tasa'}</h3>
-              <button onClick={() => setIsModalOpen(false)} className="btn-secondary btn-sm">Cerrar</button>
+              <p className="card-title">{tasaEditando ? `Editar tasa ${periodo(tasaEditando.mes, tasaEditando.ano)}` : 'Nueva tasa'}</p>
             </div>
-            <form onSubmit={handleSave} className="p-6 space-y-4">
+            <form onSubmit={handleSave} className="p-5 space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="label" htmlFor="tasa-mes">Mes</label>
@@ -157,10 +142,10 @@ export default function ModuloTasas() {
                     id="tasa-mes"
                     value={formData.mes} 
                     onChange={e => setFormData({...formData, mes: Number(e.target.value)})}
-                    className="input h-11"
+                    className="input cursor-pointer"
                   >
-                    {Array.from({length: 12}, (_, i) => i + 1).map(m => (
-                      <option key={m} value={m}>{m}</option>
+                    {MESES.map((m, i) => (
+                      <option key={m} value={i + 1}>{m}</option>
                     ))}
                   </select>
                 </div>
@@ -171,29 +156,29 @@ export default function ModuloTasas() {
                     type="number" 
                     value={formData.ano} 
                     onChange={e => setFormData({...formData, ano: Number(e.target.value)})}
-                    className="input h-11 tabular-nums"
+                    className="input tabular-nums"
                   />
                 </div>
               </div>
               <div>
-                <label className="label" htmlFor="tasa-tsi">Tasa (TSI) ej: 0.015</label>
+                <label className="label" htmlFor="tasa-tsi">TSI mensual (fracción, ej. 0.014445)</label>
                 <input 
                   id="tasa-tsi"
                   type="number" 
-                  step="0.000001"
+                  step="any"
                   value={formData.tsi} 
                   onChange={e => setFormData({...formData, tsi: Number(e.target.value)})}
                   className="input font-mono tabular-nums"
                   required
                 />
+                <p className="mt-1 text-xs text-slate-500 tabular-nums">Equivale a {fmtTasa(formData.tsi)}</p>
               </div>
-              <button 
-                type="submit" 
-                disabled={mutationSave.isPending}
-                className="btn-primary w-full mt-2 py-3"
-              >
-                {mutationSave.isPending ? <><span className="spinner" /> Guardando...</> : 'Guardar tasa'}
-              </button>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setIsModalOpen(false)} className="btn-secondary">Cancelar</button>
+                <button type="submit" disabled={mutationSave.isPending} className="btn-primary">
+                  {mutationSave.isPending && <span className="spinner" />} Guardar
+                </button>
+              </div>
             </form>
           </div>
         </div>

@@ -11,20 +11,15 @@ export default function ModuloTarifas() {
     <div className="max-w-7xl">
       <div className="page-header">
         <div>
-          <p className="page-kicker">Parametrización</p>
           <h1 className="page-title">Gestión de tarifas</h1>
-          <p className="page-subtitle">
-            Asigne las tarifas a las asociaciones de aprovechadores.
-          </p>
+          <p className="page-subtitle">Tarifas importadas y su asignación a las asociaciones de aprovechadores.</p>
         </div>
 
         {/* PESTAÑAS */}
-        <div className="inline-flex gap-1 rounded-xl border border-borde bg-white p-1 shadow-suave">
+        <div className="segmented">
           <button
             onClick={() => setActiveTab('gestion')}
-            className={`px-5 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
-            activeTab === 'gestion' ? 'bg-petroleo-700 text-white shadow-sm' : 'text-petroleo-700 hover:bg-petroleo-50'
-          }`}
+            className={`segmented-item ${activeTab === 'gestion' ? 'segmented-item-active' : ''}`}
           >
             Asignaciones
           </button>
@@ -33,9 +28,7 @@ export default function ModuloTarifas() {
               setActiveTab('auditoria');
               setTarifaSeleccionada(null); 
             }}
-            className={`px-5 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
-            activeTab === 'auditoria' ? 'bg-petroleo-700 text-white shadow-sm' : 'text-petroleo-700 hover:bg-petroleo-50'
-          }`}
+            className={`segmented-item ${activeTab === 'auditoria' ? 'segmented-item-active' : ''}`}
           >
             Histórico
           </button>

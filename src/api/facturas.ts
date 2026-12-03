@@ -5,7 +5,8 @@ export const uploadImportacionCSV = async (
   file: File, 
   tipoArchivo: string, 
   novedad?: string, 
-  version?: string
+  version?: string,
+  complementaA?: string
 ) => {
   const formData = new FormData();
   formData.append('file', file);
@@ -28,7 +29,8 @@ export const uploadImportacionCSV = async (
     params: {
       usuIdRegistro,
       ...(novedad && { novedad }), 
-      ...(version && { version })
+      ...(version && { version }),
+      ...(complementaA && { complementaA })
     },
     headers: {
       'Content-Type': 'multipart/form-data',

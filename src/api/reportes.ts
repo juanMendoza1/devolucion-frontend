@@ -45,7 +45,22 @@ export const getConsolidadoMes = async (maestroId: number, modo: ModoConsolidado
 export const descargarConsolidadoMes = (maestroId: number, modo: ModoConsolidado) =>
   descargarExcel(`/reportes/consolidado-mes/${maestroId}?modo=${modo}`, `consolidado_mes_${maestroId}.xlsx`);
 
-async function descargarExcel(ruta: string, nombrePorDefecto: string) {
+export interface ResumenNovedades {
+  id: number;
+  nombre_devolucion: string;
+  total: number;
+  grupos: { tipo: string; tarifa: string; motivo: string; usuarios: number }[];
+}
+
+export const getResumenNovedades = async (maestroId: number): Promise<ResumenNovedades> => {
+  const response = await api.get(`/reportes/novedades/${maestroId}/resumen`);
+  return response.data;
+};
+
+export const descargarNovedades = (maestroId: number) =>
+  descargarExcel(`/reportes/novedades/${maestroId}`, `novedades_${maestroId}.xlsx`);
+
+export async function descargarExcel(ruta: string, nombrePorDefecto: string) {
   const response = await api.get(ruta, { responseType: 'blob' });
   const disposicion: string = response.headers['content-disposition'] || '';
   const coincidencia = disposicion.match(/filename\*=UTF-8''([^;]+)/) || disposicion.match(/filename="?([^";]+)"?/);

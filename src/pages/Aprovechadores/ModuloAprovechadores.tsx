@@ -105,29 +105,16 @@ export default function ModuloAprovechadores() {
     <div className="max-w-7xl">
       <div className="page-header">
         <div>
-          <p className="page-kicker">Parametrización</p>
           <h1 className="page-title">Aprovechadores</h1>
-          <p className="page-subtitle">
-            Asociaciones que se vinculan a las tarifas. Solo los activos aparecen al asignar.
-          </p>
-        </div>
-        <div className="flex gap-3">
-          <div className="kpi min-w-36">
-            <p className="kpi-label">Registrados</p>
-            <p className="kpi-value">{aprovechadores.length}</p>
-          </div>
-          <div className="kpi min-w-36 border-l-verde-500">
-            <p className="kpi-label">Activos</p>
-            <p className="kpi-value">{activos}</p>
-          </div>
+          <p className="page-subtitle">Asociaciones vinculadas a las tarifas. Solo los activos se pueden asignar.</p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 2xl:grid-cols-[20rem_1fr] gap-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-[20rem_minmax(0,1fr)] gap-5 items-start">
         {/* Formulario */}
-        <form onSubmit={onSubmit} className="card max-w-xl 2xl:max-w-none">
+        <form onSubmit={onSubmit} className="card">
           <div className="card-header">
-            <h2 className="text-base font-semibold">{editandoId ? `Editar aprovechador #${editandoId}` : 'Nuevo aprovechador'}</h2>
+            <h2 className="card-title">{editandoId ? `Editar aprovechador #${editandoId}` : 'Nuevo aprovechador'}</h2>
           </div>
           <div className="card-body space-y-4">
             <div>
@@ -146,7 +133,7 @@ export default function ModuloAprovechadores() {
               <input
                 id="nombre"
                 className="input"
-                placeholder="Asociación de recicladores..."
+                placeholder="Asociación de recicladores"
                 value={form.nombre}
                 onChange={(e) => setForm({ ...form, nombre: e.target.value })}
               />
@@ -168,9 +155,12 @@ export default function ModuloAprovechadores() {
         {/* Listado */}
         <div className="card overflow-hidden">
           <div className="card-header">
-            <h2 className="text-base font-semibold">Catálogo</h2>
+            <div>
+              <h2 className="card-title">Catálogo</h2>
+              <p className="card-hint">{aprovechadores.length} registrados · {activos} activos</p>
+            </div>
             <input
-              className="input max-w-64 py-2"
+              className="input max-w-64 py-1.5"
               placeholder="Buscar por id, NIT o nombre"
               value={filtro}
               onChange={(e) => setFiltro(e.target.value)}
@@ -184,20 +174,20 @@ export default function ModuloAprovechadores() {
                   <th className="w-40">NIT</th>
                   <th>Nombre</th>
                   <th className="w-28">Estado</th>
-                  <th className="text-right">Acciones</th>
+                  <th className="text-right"></th>
                 </tr>
               </thead>
               <tbody>
                 {isLoading ? (
                   <tr>
-                    <td colSpan={5} className="py-10 text-center text-slate-400">
+                    <td colSpan={5} className="empty-state">
                       <span className="spinner mr-2" /> Cargando...
                     </td>
                   </tr>
                 ) : filtrados.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-10 text-center text-slate-400">
-                      {aprovechadores.length === 0 ? 'Aún no hay aprovechadores registrados.' : 'Sin coincidencias.'}
+                    <td colSpan={5} className="empty-state">
+                      {aprovechadores.length === 0 ? 'Sin aprovechadores registrados.' : 'Sin coincidencias.'}
                     </td>
                   </tr>
                 ) : (
@@ -209,19 +199,19 @@ export default function ModuloAprovechadores() {
                       <td>
                         <span className={a.activo ? 'badge-ok' : 'badge-off'}>{a.activo ? 'Activo' : 'Inactivo'}</span>
                       </td>
-                      <td className="text-right whitespace-nowrap space-x-3">
-                        <button className="btn-link" onClick={() => editar(a)}>
+                      <td className="text-right whitespace-nowrap space-x-4">
+                        <button className="btn-link text-xs" onClick={() => editar(a)}>
                           Editar
                         </button>
                         <button
-                          className="btn-link"
+                          className="btn-link text-xs"
                           disabled={cambiarEstado.isPending}
                           onClick={() => cambiarEstado.mutate({ id: a.id!, activo: !a.activo })}
                         >
                           {a.activo ? 'Desactivar' : 'Activar'}
                         </button>
                         <button
-                          className="btn-link text-red-600 hover:text-red-700"
+                          className="btn-link text-xs text-red-600 hover:text-red-700"
                           disabled={eliminar.isPending}
                           onClick={() => confirmarEliminar(a)}
                         >

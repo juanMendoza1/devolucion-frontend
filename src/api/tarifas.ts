@@ -60,3 +60,13 @@ export const retirarAprovechador = async (data: { aprovechadorIds: number[]; tar
   const response = await api.post('/tarifas/retirar-aprovechador', data);
   return response.data;
 };
+
+/** Fuente de las pantallas de tarifas para devoluciones (ver FuenteTarifas en api/ajustes). */
+export const fuenteDevoluciones = {
+  claveLotes: 'lotes',
+  getLotes: getResumenLotes,
+  getFilas: getTarifasPorLote,
+  asignar: asignarAprovechador,
+  retirar: retirarAprovechador,
+  eliminar: eliminarLoteTarifas,
+};

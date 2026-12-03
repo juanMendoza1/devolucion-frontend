@@ -1,24 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { eliminarLoteTarifas, getResumenLotes } from '../../../api/tarifas';
+import { fuenteDevoluciones } from '../../../api/tarifas';
+import type { FuenteTarifas } from '../../../api/ajustes';
 import { confirmar } from '../../../utils/confirmar';
 
 interface GridTarifasProps {
   onSelectTarifa: (tarifa: { jobId: string; mes: number; anio: number }) => void;
+  /** Devoluciones (por defecto) o ajustes: cada uno con sus propias tablas. */
+  fuente?: FuenteTarifas;
 }
 
-export default function GridTarifas({ onSelectTarifa }: GridTarifasProps) {
+export default function GridTarifas({ onSelectTarifa, fuente = fuenteDevoluciones }: GridTarifasProps) {
   const { data: tarifasData, isLoading: isLoadingTarifas } = useQuery({
-    queryKey: ['lotes'], // Mantenemos la key para la caché de React Query
-    queryFn: getResumenLotes,
+    queryKey: [fuente.claveLotes],
+    queryFn: fuente.getLotes,
   });
 
   const queryClient = useQueryClient();
   const eliminarMutation = useMutation({
-    mutationFn: eliminarLoteTarifas,
+    mutationFn: fuente.eliminar,
     onSuccess: (data: any) => {
       toast.success(`Tarifa eliminada (${data?.tarifasEliminadas ?? 0} registros).`);
-      queryClient.invalidateQueries({ queryKey: ['lotes'] });
+      queryClient.invalidateQueries({ queryKey: [fuente.claveLotes] });
       queryClient.invalidateQueries({ queryKey: ['tarifas'] });
     },
     onError: (error: any) => {
@@ -40,9 +43,23 @@ export default function GridTarifas({ onSelectTarifa }: GridTarifasProps) {
     }
   };
 
+  const confirmarQuitarDinc = async (e: React.MouseEvent, tarifa: any) => {
+    e.stopPropagation();
+    const periodo = `${String(tarifa.mes).padStart(2, '0')}/${tarifa.anio}`;
+    const ok = await confirmar({
+      titulo: `¿Quitar la 'dinc' de la tarifa ${periodo}?`,
+      detalle: `Se eliminarán ${tarifa.totalTarifasDinc} registros 'dinc' y sus vínculos con aprovechadores. La tarifa 'tar' y sus asignaciones se conservan.`,
+      textoConfirmar: 'Quitar dinc',
+      peligroso: true,
+    });
+    if (ok) {
+      eliminarMutation.mutate(tarifa.jobIdDinc);
+    }
+  };
+
   if (isLoadingTarifas) {
     return (
-      <div className="card card-body py-16 text-center text-slate-400 text-sm">
+      <div className="card empty-state">
         <span className="spinner mr-2" /> Cargando tarifas...
       </div>
     );
@@ -50,80 +67,95 @@ export default function GridTarifas({ onSelectTarifa }: GridTarifasProps) {
 
   if (!tarifasData || tarifasData.length === 0) {
     return (
-      <div className="card card-body py-16 text-center">
-        <p className="text-sm font-semibold text-petroleo-900">No hay tarifas cargadas</p>
-        <p className="text-sm text-slate-400 mt-1 max-w-md mx-auto">
-          Importe una base de tarifas desde el módulo de importaciones para comenzar a asignarlas.
-        </p>
+      <div className="card empty-state">
+        {fuente.claveLotes === 'lotes'
+          ? 'No hay tarifas pendientes. Las tarifas ya liquidadas no se muestran aquí.'
+          : 'No hay tarifas de ajuste pendientes. Las ya aplicadas no se muestran aquí.'}
       </div>
     );
   }
 
+  const totales = tarifasData.reduce(
+    (acc: any, t: any) => ({
+      registros: acc.registros + Number(t.totalTarifas || 0),
+      asignados: acc.asignados + Number(t.totalAsignadas || 0),
+      pendientes: acc.pendientes + Number(t.pendientes || 0),
+    }),
+    { registros: 0, asignados: 0, pendientes: 0 }
+  );
+
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-      {tarifasData?.map((tarifa: any) => (
-        <div 
-          key={tarifa.jobId} 
-          onClick={() => onSelectTarifa({ jobId: tarifa.jobId, mes: tarifa.mes, anio: tarifa.anio })} 
-          className="card p-6 cursor-pointer flex flex-col h-full transition-all hover:border-petroleo-300 hover:shadow-elevada"
-        >
-          {/* CABECERA: ESTADO Y PERIODO */}
-          <div className="flex justify-between items-start gap-3 mb-4">
-            <div>
-              <span className="kpi-label">Periodo</span>
-              <h3 className="font-bold text-2xl leading-none mt-1.5 tabular-nums">
-                {String(tarifa.mes).padStart(2, '0')} / {tarifa.anio}
-              </h3>
-            </div>
-            {tarifa.pendientes === 0 ? (
-              <span className="badge-ok">Asignada</span>
-            ) : (
-              <span className="badge-warn">Pendiente</span>
-            )}
-          </div>
-          
-          {/* NOVEDAD */}
-          <div className="mb-3">
-            <span className="badge-info text-xs">
-              {tarifa.novedad || 'Sin novedad'}
-            </span>
-          </div>
-
-          <div className="text-[11px] text-slate-400 font-mono mb-4 truncate" title={tarifa.jobId}>
-            Ref: {tarifa.jobId.split('-')[0]}...
-          </div>
-
-          {/* MÉTRICAS */}
-          <div className="mt-auto space-y-1.5 text-sm text-slate-500 pt-4 border-t border-borde">
-            <div className="flex justify-between">
-              <span>Registros totales</span> <span className="font-semibold text-petroleo-900 tabular-nums">{tarifa.totalTarifas}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Asignados</span> <span className="font-semibold text-verde-700 tabular-nums">{tarifa.totalAsignadas}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Sin asignar</span> <span className="font-semibold text-amber-700 tabular-nums">{tarifa.pendientes}</span>
-            </div>
-          </div>
-
-          <div className="mt-4 flex items-center justify-between">
-            <p className="btn-link">Ver detalle</p>
-            {tarifa.totalAsignadas === 0 ? (
-              <button
-                className="btn-link text-red-600 hover:text-red-700"
-                disabled={eliminarMutation.isPending}
-                onClick={(e) => confirmarEliminar(e, tarifa)}
+    <div className="card overflow-hidden">
+      <div className="stat-strip grid-cols-2 md:grid-cols-4">
+        <div className="stat"><p className="stat-label">Tarifas</p><p className="stat-value">{tarifasData.length}</p></div>
+        <div className="stat"><p className="stat-label">Registros</p><p className="stat-value">{totales.registros.toLocaleString('es-CO')}</p></div>
+        <div className="stat"><p className="stat-label">Asignados</p><p className="stat-value text-verde-700">{totales.asignados.toLocaleString('es-CO')}</p></div>
+        <div className="stat"><p className="stat-label">Sin asignar</p><p className="stat-value text-amber-700">{totales.pendientes.toLocaleString('es-CO')}</p></div>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="table-base whitespace-nowrap">
+          <thead>
+            <tr>
+              <th>Periodo</th>
+              <th>Novedad</th>
+              <th>Concepto</th>
+              <th>Dinc</th>
+              <th className="text-right">Registros</th>
+              <th className="text-right">Asignados</th>
+              <th className="text-right">Sin asignar</th>
+              <th>Estado</th>
+              <th className="text-right"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {tarifasData.map((tarifa: any) => (
+              <tr
+                key={tarifa.jobId}
+                className="cursor-pointer"
+                onClick={() => onSelectTarifa({ jobId: tarifa.jobId, mes: tarifa.mes, anio: tarifa.anio })}
               >
-                {eliminarMutation.isPending && eliminarMutation.variables === tarifa.jobId ? 'Eliminando...' : 'Eliminar tarifa'}
-              </button>
-            ) : (
-              <span className="text-[11px] text-slate-400" title="Retire las asignaciones para poder eliminarlo">
-                Con asignaciones
-              </span>
-            )}
-          </div>
-        </div>
-      ))}
+                <td>
+                  <p className="font-bold text-petroleo-900 tabular-nums">{String(tarifa.mes).padStart(2, '0')}/{tarifa.anio}</p>
+                  <p className="text-[11px] text-slate-400 font-mono" title={tarifa.jobId}>{tarifa.jobId.split('-')[0]}</p>
+                </td>
+                <td className="text-sm">{tarifa.novedad || '-'}</td>
+                <td className="text-xs font-semibold">{tarifa.concepto || '-'}</td>
+                <td className="text-xs">
+                  {tarifa.jobIdDinc ? (
+                    <span title={tarifa.novedadDinc || ''}>{Number(tarifa.totalTarifasDinc || 0).toLocaleString('es-CO')} registros</span>
+                  ) : <span className="text-slate-400">-</span>}
+                </td>
+                <td className="text-right tabular-nums">{Number(tarifa.totalTarifas).toLocaleString('es-CO')}</td>
+                <td className="text-right tabular-nums text-verde-700">{Number(tarifa.totalAsignadas).toLocaleString('es-CO')}</td>
+                <td className="text-right tabular-nums text-amber-700">{Number(tarifa.pendientes).toLocaleString('es-CO')}</td>
+                <td>{tarifa.pendientes === 0 ? <span className="badge-ok">Asignada</span> : <span className="badge-warn">Pendiente</span>}</td>
+                <td className="text-right space-x-4" onClick={(e) => e.stopPropagation()}>
+                  <button className="btn-link text-xs" onClick={() => onSelectTarifa({ jobId: tarifa.jobId, mes: tarifa.mes, anio: tarifa.anio })}>
+                    Asignar
+                  </button>
+                  {tarifa.jobIdDinc ? (
+                    <button
+                      className="btn-link text-xs text-red-600 hover:text-red-700"
+                      disabled={eliminarMutation.isPending}
+                      onClick={(e) => confirmarQuitarDinc(e, tarifa)}
+                    >
+                      {eliminarMutation.isPending && eliminarMutation.variables === tarifa.jobIdDinc ? 'Quitando...' : 'Quitar dinc'}
+                    </button>
+                  ) : tarifa.totalAsignadas === 0 ? (
+                    <button
+                      className="btn-link text-xs text-red-600 hover:text-red-700"
+                      disabled={eliminarMutation.isPending}
+                      onClick={(e) => confirmarEliminar(e, tarifa)}
+                    >
+                      {eliminarMutation.isPending && eliminarMutation.variables === tarifa.jobId ? 'Eliminando...' : 'Eliminar'}
+                    </button>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

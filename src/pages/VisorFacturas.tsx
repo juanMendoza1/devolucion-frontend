@@ -143,23 +143,20 @@ export default function VisorFacturas() {
     <div className="max-w-7xl relative">
       <div className="page-header">
         <div>
-          <p className="page-kicker">Datos</p>
           <h1 className="page-title">Visor de facturas</h1>
-          <p className="page-subtitle">
-            Consulte la facturación importada y las devoluciones aplicadas a cada usuario.
-          </p>
+          <p className="page-subtitle">Facturación importada de Ladmin y devoluciones de cada usuario.</p>
         </div>
       </div>
 
       <div className="card overflow-hidden">
-        <div className="card-body pb-5 border-b border-borde grid grid-cols-1 md:grid-cols-[14rem_1fr_1fr] gap-4">
+        <div className="px-5 py-4 border-b border-borde grid grid-cols-1 md:grid-cols-[12rem_1fr_1fr_auto] gap-3 items-end">
           <div>
             <label className="label" htmlFor="filtro-periodo">Periodo</label>
             <select
               id="filtro-periodo"
               value={filtroPeriodo}
               onChange={(e) => { setFiltroPeriodo(e.target.value); setPage(0); }}
-              className="input h-11 cursor-pointer"
+              className="input cursor-pointer"
             >
               <option value="">Todos los periodos</option>
               {periodosData?.map((p: any) => (
@@ -175,10 +172,10 @@ export default function VisorFacturas() {
             <input
               id="filtro-factura"
               type="text"
-              placeholder="Buscar número de factura"
+              placeholder="Número de factura"
               value={filtroFactura}
               onChange={(e) => { setFiltroFactura(e.target.value); setPage(0); }}
-              className="input h-11"
+              className="input"
             />
           </div>
 
@@ -187,75 +184,73 @@ export default function VisorFacturas() {
             <input
               id="filtro-dataease"
               type="text"
-              placeholder="Buscar por código Dataease"
+              placeholder="Código Dataease"
               value={filtroDataease}
               onChange={(e) => { setFiltroDataease(e.target.value); setPage(0); }}
-              className="input h-11"
+              className="input"
             />
           </div>
+          <p className="text-xs text-slate-500 tabular-nums pb-2.5 whitespace-nowrap">
+            {data?.totalElements !== undefined ? `${Number(data.totalElements).toLocaleString('es-CO')} facturas` : ''}
+          </p>
         </div>
 
         <div className="overflow-x-auto">
           <table className="table-base">
             <thead>
               <tr>
-                <th>Dataease</th>
+                <th>Código / factura</th>
                 <th>Periodo</th>
-                <th>Perfil inmueble</th>
-                <th className="text-center">Habitado</th>
+                <th>Uso / estrato</th>
+                <th className="text-center">Desocupado</th>
                 <th className="text-center">Dcto. PAP</th>
-                <th className="text-right">Estado financiero</th>
-                <th className="text-right">Devoluciones</th>
+                <th className="text-right">Facturado</th>
+                <th className="text-right">Pagado</th>
+                <th className="text-right"></th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={7} className="py-12 text-center text-slate-400"><span className="spinner mr-2" /> Cargando registros...</td></tr>
+                <tr><td colSpan={8} className="py-12 text-center text-slate-400"><span className="spinner mr-2" /> Cargando registros...</td></tr>
               ) : isError ? (
-                <tr><td colSpan={7} className="py-12 text-center text-sm font-medium text-red-600">Error al cargar los datos.</td></tr>
+                <tr><td colSpan={8} className="py-12 text-center text-sm font-medium text-red-600">Error al cargar los datos.</td></tr>
               ) : data?.content?.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-16 text-center">
-                    <p className="text-sm font-semibold text-petroleo-900">No se encontraron facturas</p>
-                    <p className="text-sm text-slate-400 mt-1">Ajuste los filtros o importe facturas desde el módulo de importaciones.</p>
-                  </td>
-                </tr>
+                <tr><td colSpan={8} className="empty-state">Sin facturas para estos filtros.</td></tr>
               ) : (
                 data?.content?.map((factura: any) => {
                   const estaDesocupado = factura.desocupa === true;
                   const tieneDescuento = factura.desctoPap === true || factura.descto_pap === true;
-                  const estaPagada = factura.pagada === true;
+                  // Cuenta como pagada solo si figura pagada y con valor pagado mayor a cero
+                  const estaPagada = factura.pagada === true && Number(factura.vlrPagado ?? 0) > 0;
 
                   return (
                     <tr key={factura.id}>
                       <td className="whitespace-nowrap">
                         <p className="font-semibold text-petroleo-900 font-mono">{factura.codigoDataease}</p>
-                        <p className="text-[11px] text-slate-400">Factura: {factura.factura}</p>
+                        <p className="text-[11px] text-slate-400 font-mono">{factura.factura}</p>
                       </td>
-                      <td className="whitespace-nowrap">
-                        <span className="badge-info tabular-nums">{periodo(factura.mes, factura.ano)}</span>
-                      </td>
-                      <td className="whitespace-nowrap">
-                        <p className="text-xs font-semibold text-slate-700 uppercase">{factura.uso === 'R' ? 'Residencial' : 'Comercial'}</p>
-                        <p className="text-[11px] text-slate-500">Estrato {factura.estrato}</p>
+                      <td className="whitespace-nowrap tabular-nums text-sm">{periodo(factura.mes, factura.ano)}</td>
+                      <td className="whitespace-nowrap text-xs">
+                        {factura.uso === 'R' ? 'Residencial' : 'Comercial'} · {factura.estrato}
+                        {factura.tipoProductor && <span className="text-slate-400"> · {factura.tipoProductor}</span>}
                       </td>
                       <td className="whitespace-nowrap text-center">
-                        {estaDesocupado ? <span className="badge-off">NO</span> : <span className="badge-ok">SÍ</span>}
+                        {estaDesocupado ? <span className="badge-warn">DXD</span> : <span className="text-xs text-slate-400">No</span>}
                       </td>
                       <td className="whitespace-nowrap text-center">
-                        {tieneDescuento ? <span className="badge-info">SÍ</span> : <span className="badge-off">NO</span>}
+                        {tieneDescuento ? <span className="badge-info">Sí</span> : <span className="text-xs text-slate-400">No</span>}
                       </td>
+                      <td className="whitespace-nowrap text-right tabular-nums">{fmtValor(factura.vlrFactu)}</td>
                       <td className="whitespace-nowrap text-right tabular-nums">
-                        <p className="font-semibold text-petroleo-900">${factura.vlrFactu?.toLocaleString('es-CO')}</p>
                         {estaPagada ? (
-                          <p className="text-[11px] text-verde-700 font-semibold">Pagado (${factura.vlrPagado?.toLocaleString('es-CO')})</p>
+                          <span className="text-verde-700 font-semibold">{fmtValor(factura.vlrPagado)}</span>
                         ) : (
-                          <p className="text-[11px] text-red-600 font-semibold">Pendiente de pago</p>
+                          <span className="badge-warn">Sin pago</span>
                         )}
                       </td>
                       <td className="whitespace-nowrap text-right">
-                        <button onClick={() => abrirDevoluciones(factura.codigoDataease)} className="btn-link">
-                          Ver devoluciones
+                        <button onClick={() => abrirDevoluciones(factura.codigoDataease)} className="btn-link text-xs">
+                          Devoluciones
                         </button>
                       </td>
                     </tr>
@@ -267,9 +262,9 @@ export default function VisorFacturas() {
         </div>
 
         {data?.totalPages > 0 && (
-          <div className="px-6 py-4 flex flex-wrap items-center justify-between gap-3 border-t border-borde">
+          <div className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 border-t border-borde">
             <p className="text-sm text-slate-500 tabular-nums">
-              Mostrando <span className="font-semibold text-petroleo-900">{(page * size) + 1}</span> a <span className="font-semibold text-petroleo-900">{Math.min((page + 1) * size, data.totalElements)}</span> de <span className="font-semibold text-petroleo-900">{data.totalElements}</span> registros
+              {(page * size) + 1}-{Math.min((page + 1) * size, data.totalElements)} de {Number(data.totalElements).toLocaleString('es-CO')}
             </p>
             <div className="flex gap-2">
               <button onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} className="btn-secondary btn-sm">Anterior</button>
@@ -281,16 +276,15 @@ export default function VisorFacturas() {
 
       {/* DEVOLUCIONES APLICADAS AL USUARIO */}
       {codigoSeleccionado && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-petroleo-950/60 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-elevada w-full max-w-6xl overflow-hidden flex flex-col h-[88vh]">
+        <div className="modal-backdrop">
+          <div className="modal max-w-6xl h-[88vh]">
 
             <div className="card-header bg-petroleo-50 shrink-0">
               <div>
-                <p className="page-kicker">Devoluciones aplicadas</p>
-                <h2 className="text-lg font-bold">Usuario {codigoSeleccionado}</h2>
+                <p className="card-title">Devoluciones del usuario {codigoSeleccionado}</p>
                 {devoluciones.length > 0 && (
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {devoluciones.length} devolución(es) · Total devuelto <span className="font-semibold text-petroleo-900 tabular-nums">{fmtValor(totalGeneral)}</span>
+                  <p className="card-hint">
+                    {devoluciones.length} devolución(es) · Total <span className="font-semibold text-petroleo-900 tabular-nums">{fmtValor(totalGeneral)}</span>
                   </p>
                 )}
               </div>
@@ -302,8 +296,7 @@ export default function VisorFacturas() {
                 <div className="w-full flex items-center justify-center text-slate-400 text-sm"><span className="spinner mr-2" /> Consultando devoluciones...</div>
               ) : devoluciones.length === 0 ? (
                 <div className="w-full flex flex-col items-center justify-center text-center space-y-1">
-                  <p className="text-base font-semibold text-petroleo-900">Sin devoluciones aplicadas</p>
-                  <p className="text-sm text-slate-500">Este usuario no fue incluido en ninguna devolución.</p>
+                  <p className="text-sm text-slate-500">El usuario no está en ninguna devolución.</p>
                 </div>
               ) : (
                 <>
@@ -315,7 +308,7 @@ export default function VisorFacturas() {
                         <button
                           key={d.maestroId}
                           onClick={() => setDevolucionElegida(d.maestroId)}
-                          className={`w-full text-left px-4 py-3 rounded-xl border transition-colors cursor-pointer ${activa ? 'bg-petroleo-700 text-white border-petroleo-700 shadow-suave' : 'bg-white text-petroleo-900 border-borde hover:border-petroleo-200 hover:bg-petroleo-50'}`}
+                          className={`w-full text-left px-4 py-3 rounded-lg border transition-colors cursor-pointer ${activa ? 'bg-petroleo-700 text-white border-petroleo-700 shadow-suave' : 'bg-white text-petroleo-900 border-borde hover:border-petroleo-200 hover:bg-petroleo-50'}`}
                         >
                           <p className="text-xs font-semibold uppercase leading-tight">{d.nombre}</p>
                           <p className={`text-[11px] mt-1 ${activa ? 'text-petroleo-100' : 'text-slate-400'}`}>
@@ -328,23 +321,23 @@ export default function VisorFacturas() {
                   </div>
 
                   {/* Detalle de la devolución activa */}
-                  <div className="flex-1 overflow-y-auto p-6 space-y-6">
+                  <div className="flex-1 overflow-y-auto p-5 space-y-5">
                     {devolucionActiva?.tarifas.map((t) => (
                       <section key={t.jobId} className="card overflow-hidden">
                         <div className="card-header flex-wrap">
                           <div>
                             <h3 className="text-sm font-bold">{t.nombreTarifa}</h3>
-                            <p className="text-xs text-slate-500 mt-0.5">
+                            <p className="card-hint">
                               Concepto {t.concepto} · Interés {t.tipoInteres?.toLowerCase()}
                             </p>
                           </div>
                           <div className="flex flex-wrap gap-2">
                             <span className={t.deshabitado ? 'badge-off' : 'badge-ok'}>
-                              Mes inicial: {t.deshabitado ? 'deshabitado (no aplica)' : 'habitado'}
+                              {t.deshabitado ? 'DXD en mes base: capital 0' : 'Habitado en mes base'}
                             </span>
                             {!t.deshabitado && (
                               <span className={t.inicioInteres ? 'badge-info' : 'badge-warn'}>
-                                {t.inicioInteres ? `Interés desde ${t.inicioInteres}` : 'Sin recaudo: sin interés'}
+                                {t.inicioInteres ? `Interés desde ${t.inicioInteres}` : 'Sin pagos: sin interés'}
                               </span>
                             )}
                           </div>
@@ -391,7 +384,7 @@ export default function VisorFacturas() {
                                   <td>
                                     {m.pagada === true ? <span className="badge-ok">Pagada</span>
                                       : m.pagada === false ? <span className="badge-warn">Sin pago</span>
-                                      : <span className="badge-off">No facturó</span>}
+                                      : <span className="badge-off">Sin factura</span>}
                                   </td>
                                   <td className="text-right tabular-nums text-slate-500">{fmtTasa(m.tasa)}</td>
                                   <td className="text-right tabular-nums">{Number(m.capital) !== 0 ? fmtValor(m.capital) : '-'}</td>
